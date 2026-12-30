@@ -1667,6 +1667,9 @@
       const safeDur = esc(t.Duration || t['Duration Bucket']);
       const ageDisp = formatAgeBadge(t[state.labels.ageCol]);
       const driveVal = t[state.labels.driveCol] || '';
+      const pLinks = parseLinks(t.Links);
+      const pGuide = pLinks.find(u => !u.includes('docs.google.com')) || pLinks[0] || '';
+      const pBrief = pLinks.find(u => u.includes('docs.google.com')) || '';
       const popupHtml = `
         <div style="min-width:195px;font-family:-apple-system,sans-serif;">
           <div style="font-weight:700;font-size:0.95rem;margin-bottom:4px;">${emoji} ${isShort ? '⭐ ' : ''}${safeName}</div>
@@ -1676,8 +1679,10 @@
           <div style="font-size:0.8rem;color:#666;margin-bottom:8px;">${safeLoc}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button onclick="window._openTrip('${esc(t.ID)}')" style="background:#1B4332;color:#fff;border:none;border-radius:6px;padding:5px 10px;font-size:0.8rem;font-weight:600;cursor:pointer;">View / Edit</button>
-            <a href="${esc(windyUrl(lat, lng))}" target="_blank" rel="noopener noreferrer" style="background:#F1EFEA;color:#1F2933;text-decoration:none;border-radius:6px;padding:5px 8px;font-size:0.8rem;font-weight:600;">🌤</a>
-            <a href="${esc(mapsDirUrl(lat, lng))}" target="_blank" rel="noopener noreferrer" style="background:#F1EFEA;color:#1F2933;text-decoration:none;border-radius:6px;padding:5px 8px;font-size:0.8rem;font-weight:600;">🚗</a>
+            ${pGuide ? `<a href="${esc(pGuide)}" target="_blank" rel="noopener noreferrer" title="Guide" style="background:#F1EFEA;color:#1F2933;text-decoration:none;border-radius:6px;padding:5px 8px;font-size:0.8rem;font-weight:600;">🔗</a>` : ''}
+            ${pBrief && pBrief !== pGuide ? `<a href="${esc(pBrief)}" target="_blank" rel="noopener noreferrer" title="Trip Brief" style="background:#D8F3DC;color:#1B4332;text-decoration:none;border-radius:6px;padding:5px 8px;font-size:0.8rem;font-weight:600;">📄</a>` : ''}
+            <a href="${esc(windyUrl(lat, lng))}" target="_blank" rel="noopener noreferrer" title="Windy Forecast" style="background:#F1EFEA;color:#1F2933;text-decoration:none;border-radius:6px;padding:5px 8px;font-size:0.8rem;font-weight:600;">🌤</a>
+            <a href="${esc(mapsDirUrl(lat, lng))}" target="_blank" rel="noopener noreferrer" title="Directions" style="background:#F1EFEA;color:#1F2933;text-decoration:none;border-radius:6px;padding:5px 8px;font-size:0.8rem;font-weight:600;">🚗</a>
           </div>
         </div>
       `;
