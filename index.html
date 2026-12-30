@@ -315,6 +315,56 @@
       box-shadow: 0 3px 12px rgba(0,0,0,0.35);
       transform: scale(1.06);
     }
+    /* Timeline view */
+    .tl-group { margin-bottom: 18px; }
+    .tl-heading {
+      font-size: 0.84rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--forest);
+      margin: 0 0 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .tl-list {
+      position: relative;
+      padding-left: 22px;
+      border-left: 3px solid #D8D3C8;
+      margin-left: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .tl-item {
+      position: relative;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 13px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 12px;
+    }
+    .tl-dot {
+      position: absolute;
+      left: -31px;
+      top: 15px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 3px solid var(--sand);
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.12);
+    }
+    .tl-main { min-width: 210px; flex: 1; }
+    .tl-title { font-weight: 700; font-size: 0.96rem; cursor: pointer; }
+    .tl-title:hover { color: var(--forest-mid); }
+    .tl-sub { font-size: 0.8rem; color: var(--muted); margin-top: 2px; display: flex; flex-wrap: wrap; gap: 4px 10px; }
+    .tl-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .trip-head {
       display: flex;
       justify-content: space-between;
@@ -619,6 +669,7 @@
         <button class="pill" id="btnShortlistFilter">⭐ Shortlist</button>
         <button class="pill" id="btnDriveFilter">🚗 &lt; 3 hrs</button>
         <span style="flex:1;"></span>
+        <button class="pill" id="btnToggleTimeline">📅 Timeline</button>
         <button class="pill" id="btnToggleMap">Hide Map</button>
       </div>
       <div class="filter-grid">
@@ -658,6 +709,7 @@
     </div>
 
     <div class="cards-grid" id="tripCards"></div>
+    <div id="tripTimeline" class="hidden"></div>
   </section>
 
   <!-- TAB 2: SPIN THE WHEEL -->
@@ -939,6 +991,39 @@
   </div>
 </div>
 
+<!-- MODAL: ADD TO CALENDAR -->
+<div class="modal-backdrop hidden" id="calModalBackdrop">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="calModalTitle">📅 Add to Calendar</h2>
+      <button class="icon-close" data-close="calModalBackdrop">×</button>
+    </div>
+    <input type="hidden" id="calTripId" />
+    <div style="font-size:0.86rem;color:var(--muted);margin-bottom:12px;" id="calTripMeta"></div>
+    <div class="field-row">
+      <div class="field">
+        <label>Start Date</label>
+        <input id="calStart" type="date" />
+      </div>
+      <div class="field">
+        <label>End Date (inclusive)</label>
+        <input id="calEnd" type="date" />
+      </div>
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:0.86rem;margin:2px 0 14px;cursor:pointer;">
+      <input type="checkbox" id="calSaveDates" checked />
+      Save these dates to Adventurebase (shows in Timeline)
+    </label>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
+      <button type="button" class="btn btn-primary" id="btnCalApple">🍎 Apple Calendar (.ics)</button>
+      <button type="button" class="btn btn-terra" id="btnCalGoogle">📅 Google Calendar</button>
+    </div>
+    <div style="font-size:0.78rem;color:var(--muted);">
+      Apple Calendar <code>.ics</code> includes an automatic <strong>2-day reminder</strong> (and can also be imported into Google Calendar). Google Calendar quick-add uses your default GCal notification (set to 2 days in GCal if preferred).
+    </div>
+  </div>
+</div>
+
 <!-- MODAL: SETTINGS -->
 <div class="modal-backdrop hidden" id="settingsModalBackdrop">
   <div class="modal">
@@ -1001,6 +1086,7 @@
     catFilter: 'all',
     shortlistOnly: false,
     nearOnly: false,
+    viewMode: 'cards',
     packType: 'bikepacking',
     packTicks: loadJson(STORAGE_PACK_TICKS, {}),
     mapVisible: true,
@@ -1143,6 +1229,133 @@
 
   function mapsDirUrl(lat, lng) {
     return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(lat + ',' + lng)}`;
+  }
+
+  // --- CALENDAR HELPERS ---
+  function formatIsoDate(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function addDaysIso(iso, days) {
+    const [y, m, d] = iso.split('-').map(Number);
+    const dt = new Date(y, m - 1, d + days);
+    return formatIsoDate(dt);
+  }
+
+  function guessNights(t) {
+    const raw = String(t.Duration || '').toLowerCase();
+    const mNight = raw.match(/(\d+)\s*(?:-\s*\d+\s*)?night/);
+    if (mNight) return parseInt(mNight[1], 10);
+    const mDay = raw.match(/(\d+)\s*(?:-\s*\d+\s*)?day/);
+    if (mDay) return Math.max(0, parseInt(mDay[1], 10) - 1);
+    if (raw.includes('week')) {
+      const mw = raw.match(/(\d+)/);
+      return (mw ? parseInt(mw[1], 10) : 1) * 7;
+    }
+    if (raw.includes('day hike')) return 0;
+    const b = String(t['Duration Bucket'] || '');
+    if (b.includes('Long Weekend')) return 2;
+    if (b.includes('1-2 Weeks')) return 6;
+    if (b.includes('Big Trip')) return 14;
+    return 1;
+  }
+
+  function parseTripDates(t) {
+    const raw = String(t.Dates || '').trim();
+    const matches = raw.match(/\d{4}-\d{2}-\d{2}/g);
+    if (matches && matches.length >= 2) {
+      return { start: matches[0], end: matches[1], hasExisting: true };
+    }
+    if (matches && matches.length === 1) {
+      return { start: matches[0], end: addDaysIso(matches[0], guessNights(t)), hasExisting: true };
+    }
+    // Default to next Saturday
+    const now = new Date();
+    const diffToSat = (6 - now.getDay() + 7) % 7 || 7;
+    const sat = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToSat);
+    const start = formatIsoDate(sat);
+    return { start, end: addDaysIso(start, guessNights(t)), hasExisting: false };
+  }
+
+  function buildCalDescription(t) {
+    const lines = [];
+    if (t.Location) lines.push('Location: ' + t.Location);
+    if (t[state.labels.driveCol]) lines.push(state.labels.driveCol + ': ' + t[state.labels.driveCol]);
+    if (t.Duration) lines.push('Duration: ' + t.Duration);
+    if (t.Notes) lines.push('Notes: ' + t.Notes);
+    parseLinks(t.Links).forEach(u => lines.push(linkLabel(u).replace(/^[^\s]+\s*/, '') + ': ' + u));
+    const lat = parseFloat(t.Lat), lng = parseFloat(t.Lng);
+    if (!isNaN(lat) && !isNaN(lng)) {
+      lines.push('Windy Forecast: ' + windyUrl(lat, lng));
+      lines.push('Directions: ' + mapsDirUrl(lat, lng));
+    }
+    return lines.join('\n');
+  }
+
+  function icsEscape(str) {
+    return String(str || '')
+      .replace(/\\/g, '\\\\')
+      .replace(/\n/g, '\\n')
+      .replace(/,/g, '\\,')
+      .replace(/;/g, '\\;');
+  }
+
+  function downloadIcs(t, startIso, endIso) {
+    // RFC 5545 all-day DTEND is exclusive (+1 day after inclusive end)
+    const dtStart = startIso.replace(/-/g, '');
+    const dtEnd = addDaysIso(endIso, 1).replace(/-/g, '');
+    const nowStamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+    const summary = `${tripEmoji(t)} ${t.Name}`;
+    const desc = buildCalDescription(t);
+    const lat = parseFloat(t.Lat), lng = parseFloat(t.Lng);
+    const lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Adventurebase//Calendar//EN',
+      'CALSCALE:GREGORIAN',
+      'BEGIN:VEVENT',
+      `UID:${t.ID || 'trip'}-${dtStart}@adventurebase`,
+      `DTSTAMP:${nowStamp}`,
+      `DTSTART;VALUE=DATE:${dtStart}`,
+      `DTEND;VALUE=DATE:${dtEnd}`,
+      `SUMMARY:${icsEscape(summary)}`,
+      t.Location ? `LOCATION:${icsEscape(t.Location)}` : '',
+      (!isNaN(lat) && !isNaN(lng)) ? `GEO:${lat};${lng}` : '',
+      `DESCRIPTION:${icsEscape(desc)}`,
+      'BEGIN:VALARM',
+      'TRIGGER:-P2D',
+      'ACTION:DISPLAY',
+      `DESCRIPTION:${icsEscape('2-day reminder: ' + summary)}`,
+      'END:VALARM',
+      'END:VEVENT',
+      'END:VCALENDAR'
+    ].filter(Boolean).join('\r\n');
+
+    const blob = new Blob([lines], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(t.Name || 'adventure').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  function openGoogleCal(t, startIso, endIso) {
+    const dtStart = startIso.replace(/-/g, '');
+    const dtEnd = addDaysIso(endIso, 1).replace(/-/g, '');
+    const params = new URLSearchParams({
+      action: 'TEMPLATE',
+      text: `${tripEmoji(t)} ${t.Name}`,
+      dates: `${dtStart}/${dtEnd}`,
+      location: t.Location || t.Region || '',
+      details: buildCalDescription(t)
+    });
+    window.open('https://calendar.google.com/calendar/render?' + params.toString(), '_blank', 'noopener,noreferrer');
   }
 
   function appBaseUrl() {
@@ -1504,6 +1717,7 @@
         ${t.Notes ? `<p class="trip-notes">${esc(t.Notes)}</p>` : ''}
         <div class="trip-actions">
           <button class="btn btn-outline btn-sm" onclick="window._openTrip('${esc(t.ID)}')">Edit / Details</button>
+          ${!isDoneView ? `<button class="btn btn-outline btn-sm" onclick="window._openCal('${esc(t.ID)}')">📅 Cal</button>` : ''}
           ${albumHref ? `<a class="btn btn-terra btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(albumHref)}">📸 Apple Photos</a>` : (isDoneView ? `<button class="btn btn-soft btn-sm" onclick="window._openTrip('${esc(t.ID)}')">+ Add Album</button>` : '')}
           ${briefLink ? `<a class="btn btn-soft btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(briefLink)}">📄 Brief</a>` : ''}
           ${guideLink ? `<a class="btn btn-outline btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(guideLink)}">🔗 Guide</a>` : ''}
@@ -1513,15 +1727,115 @@
     `;
   }
 
+  function renderTimeline(list) {
+    if (!list.length) {
+      return `<div class="panel" style="text-align:center;color:var(--muted);">No trips match those filters.</div>`;
+    }
+    const kid = state.labels.kidName;
+    const datedUpcoming = [];
+    const doneByYear = {};
+    const buckets = [
+      { key: 'now', label: `⭐ Ready Now (${kid} 0–2 yrs)`, items: [] },
+      { key: 'pre', label: `🌱 Preschool (${kid} 3–5 yrs)`, items: [] },
+      { key: 'pri', label: `🎒 Primary (${kid} 6–9 yrs)`, items: [] },
+      { key: 'big', label: `🏔️ Big Kid (${kid} 10–12 yrs)`, items: [] }
+    ];
+
+    list.forEach(t => {
+      const hasDate = /\d{4}-\d{2}-\d{2}/.test(String(t.Dates || ''));
+      if (t.Status === 'Done') {
+        const ym = String(t.Dates || '').match(/(\d{4})/);
+        const yr = ym ? ym[1] : 'Earlier';
+        if (!doneByYear[yr]) doneByYear[yr] = [];
+        doneByYear[yr].push(t);
+      } else if (hasDate) {
+        datedUpcoming.push(t);
+      } else {
+        const age = parseMinAge(t[state.labels.ageCol]);
+        if (age <= 2) buckets[0].items.push(t);
+        else if (age <= 5) buckets[1].items.push(t);
+        else if (age <= 9) buckets[2].items.push(t);
+        else buckets[3].items.push(t);
+      }
+    });
+
+    datedUpcoming.sort((a, b) => String(a.Dates || '').localeCompare(String(b.Dates || '')));
+    buckets.forEach(b => {
+      b.items.sort((a, c) => {
+        const sa = String(a.Shortlist || '').toLowerCase() === 'yes' ? 0 : 1;
+        const sc = String(c.Shortlist || '').toLowerCase() === 'yes' ? 0 : 1;
+        if (sa !== sc) return sa - sc;
+        return parseMinAge(a[state.labels.ageCol]) - parseMinAge(c[state.labels.ageCol]) || a.Name.localeCompare(c.Name);
+      });
+    });
+
+    const renderGroup = (title, items, isDoneGroup) => {
+      if (!items.length) return '';
+      return `
+        <div class="tl-group">
+          <h3 class="tl-heading">${esc(title)} <span class="badge">${items.length}</span></h3>
+          <div class="tl-list">
+            ${items.map(t => {
+              const cat = tripCategory(t);
+              const meta = CAT_META[cat];
+              const emoji = tripEmoji(t);
+              const isShort = String(t.Shortlist || '').toLowerCase() === 'yes';
+              const driveVal = t[state.labels.driveCol] || '';
+              const albumHref = safeHref(t['Photo Album URL']);
+              return `
+                <div class="tl-item">
+                  <span class="tl-dot" style="background:${meta.color};"></span>
+                  <div class="tl-main">
+                    <div class="tl-title" onclick="window._openTrip('${esc(t.ID)}')">${emoji} ${isShort && !isDoneGroup ? '⭐ ' : ''}${esc(t.Name)}</div>
+                    <div class="tl-sub">
+                      ${t.Dates ? `<span><strong>📅 ${esc(t.Dates)}</strong></span>` : ''}
+                      ${t.Duration ? `<span>⏱ ${esc(t.Duration)}</span>` : ''}
+                      ${driveVal ? `<span>🚗 ${esc(driveVal)}</span>` : ''}
+                      ${t['Best Season'] ? `<span>🌤 ${esc(t['Best Season'])}</span>` : ''}
+                      <span>👶 ${esc(kid)} ${esc(formatMinAge(t[state.labels.ageCol]))}+</span>
+                    </div>
+                  </div>
+                  <div class="tl-actions">
+                    ${!isDoneGroup ? `<button class="btn btn-soft btn-sm" onclick="window._openCal('${esc(t.ID)}')">📅 Cal</button>` : ''}
+                    ${albumHref ? `<a class="btn btn-terra btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(albumHref)}">📸 Photos</a>` : ''}
+                    <button class="btn btn-outline btn-sm" onclick="window._openTrip('${esc(t.ID)}')">Edit</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    };
+
+    let html = '';
+    html += renderGroup('📅 Scheduled', datedUpcoming, false);
+    buckets.forEach(b => { html += renderGroup(b.label, b.items, false); });
+    Object.keys(doneByYear)
+      .sort((a, b) => (a === 'Earlier' ? 1 : b === 'Earlier' ? -1 : b.localeCompare(a)))
+      .forEach(yr => {
+        doneByYear[yr].sort((a, b) => String(b.Dates || '').localeCompare(String(a.Dates || '')));
+        html += renderGroup(`📸 Completed: ${yr}`, doneByYear[yr], true);
+      });
+    return html;
+  }
+
   function renderExplore() {
     const maxAge = parseInt($('ageSlider').value, 10);
     const ageText = maxAge >= 12 ? 'All trips (up to 12)' : (maxAge === 0 ? 'Baby (0 yrs)' : `${maxAge} yr${maxAge === 1 ? '' : 's'}`);
     $('ageLabel').textContent = `👶 ${state.labels.kidName} Age: ${ageText}`;
     const list = getFilteredTrips();
     $('matchCount').textContent = `${list.length} trip${list.length === 1 ? '' : 's'}`;
-    $('tripCards').innerHTML = list.length
-      ? list.map(t => renderTripCard(t, false)).join('')
-      : `<div class="panel" style="grid-column:1/-1;text-align:center;color:var(--muted);">No trips match those filters. Try widening the ${esc(state.labels.kidName)} age slider or category.</div>`;
+    const isTl = state.viewMode === 'timeline';
+    $('tripCards').classList.toggle('hidden', isTl);
+    $('tripTimeline').classList.toggle('hidden', !isTl);
+    if (isTl) {
+      $('tripTimeline').innerHTML = renderTimeline(list);
+    } else {
+      $('tripCards').innerHTML = list.length
+        ? list.map(t => renderTripCard(t, false)).join('')
+        : `<div class="panel" style="grid-column:1/-1;text-align:center;color:var(--muted);">No trips match those filters. Try widening the ${esc(state.labels.kidName)} age slider or category.</div>`;
+    }
     if (state.mapVisible) renderMap(list);
   }
 
@@ -1591,7 +1905,8 @@
         </div>
         ${chosen.Notes ? `<p style="font-size:0.9rem;margin:0 0 12px;color:#3E4C59;">${esc(chosen.Notes)}</p>` : ''}
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn btn-primary btn-sm" onclick="window._jumpToPack('${ptype}')">🎒 Build Packing List</button>
+          <button class="btn btn-primary btn-sm" onclick="window._openCal('${esc(chosen.ID)}')">📅 Add to Calendar</button>
+          <button class="btn btn-soft btn-sm" onclick="window._jumpToPack('${ptype}')">🎒 Packing List</button>
           ${cHasCoords ? `<a class="btn btn-outline btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(windyUrl(cLat, cLng))}">🌤 Forecast</a>` : ''}
           ${cHasCoords ? `<a class="btn btn-outline btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(mapsDirUrl(cLat, cLng))}">🚗 Directions</a>` : ''}
           <button class="btn btn-outline btn-sm" onclick="window._openTrip('${esc(chosen.ID)}')">Details / Edit</button>
@@ -1705,9 +2020,12 @@
     $('fPhotoAlbum').value = data['Photo Album URL'] || '';
     $('fNotes').value = data.Notes || '';
 
-    // Populate quick field-tools bar (Weather, Directions, Apple Photos, Guides/Briefs)
+    // Populate quick field-tools bar (Calendar, Weather, Directions, Apple Photos, Guides/Briefs)
     const qt = $('tripQuickTools');
     const btns = [];
+    if (isEdit && data.Status !== 'Done') {
+      btns.push(`<button type="button" class="btn btn-primary btn-sm" onclick="window._openCal('${esc(data.ID)}')">📅 Add to Calendar</button>`);
+    }
     const mLat = parseFloat(data.Lat), mLng = parseFloat(data.Lng);
     if (!isNaN(mLat) && !isNaN(mLng)) {
       btns.push(`<a class="btn btn-soft btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(windyUrl(mLat, mLng))}">🌤 Windy Forecast</a>`);
@@ -1798,6 +2116,20 @@
   window._openTrip = id => {
     const t = state.trips.find(x => x.ID === id);
     if (t) openTripModal(t);
+  };
+
+  window._openCal = id => {
+    const t = state.trips.find(x => x.ID === id);
+    if (!t) return;
+    $('tripModalBackdrop').classList.add('hidden');
+    const parsed = parseTripDates(t);
+    $('calTripId').value = t.ID;
+    $('calModalTitle').textContent = `${tripEmoji(t)} Add to Calendar`;
+    $('calTripMeta').textContent = `${t.Name}${t.Duration ? ' · ' + t.Duration : ''}${t.Location ? ' · ' + t.Location : ''}`;
+    $('calStart').value = parsed.start;
+    $('calEnd').value = parsed.end;
+    $('calSaveDates').checked = !parsed.hasExisting;
+    $('calModalBackdrop').classList.remove('hidden');
   };
 
   window._toggleShortlist = async id => {
@@ -1983,6 +2315,47 @@
     $('btnDriveFilter').classList.toggle('active', state.nearOnly);
     renderExplore();
   });
+
+  $('btnToggleTimeline').addEventListener('click', () => {
+    state.viewMode = state.viewMode === 'timeline' ? 'cards' : 'timeline';
+    $('btnToggleTimeline').classList.toggle('active', state.viewMode === 'timeline');
+    $('btnToggleTimeline').textContent = state.viewMode === 'timeline' ? '🗂 Cards' : '📅 Timeline';
+    renderExplore();
+  });
+
+  async function handleCalendarAction(provider) {
+    const id = $('calTripId').value;
+    const t = state.trips.find(x => x.ID === id);
+    if (!t) return;
+    const startIso = $('calStart').value;
+    const endIso = $('calEnd').value || startIso;
+    if (!startIso) return toast('Pick a start date first.');
+    const safeEnd = endIso < startIso ? startIso : endIso;
+
+    if (provider === 'apple') {
+      downloadIcs(t, startIso, safeEnd);
+      toast('Downloaded .ics with 2-day reminder!');
+    } else {
+      openGoogleCal(t, startIso, safeEnd);
+      toast('Opened Google Calendar!');
+    }
+
+    if ($('calSaveDates').checked) {
+      const dateStr = safeEnd === startIso ? startIso : `${startIso} to ${safeEnd}`;
+      t.Dates = dateStr;
+      renderAll();
+      try {
+        await apiPost({ action: 'updateTrip', id, updates: { Dates: dateStr } });
+        saveJson(STORAGE_CACHE, { trips: state.trips, packing: state.packing, ts: Date.now() });
+      } catch (err) {
+        toast('Added to calendar, but date sync failed: ' + err.message);
+      }
+    }
+    $('calModalBackdrop').classList.add('hidden');
+  }
+
+  $('btnCalApple').addEventListener('click', () => handleCalendarAction('apple'));
+  $('btnCalGoogle').addEventListener('click', () => handleCalendarAction('google'));
 
   $('btnToggleMap').addEventListener('click', () => {
     state.mapVisible = !state.mapVisible;
