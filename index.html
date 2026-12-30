@@ -825,6 +825,14 @@
           <option value="Winter">Winter</option>
           <option value="Spring">Spring</option>
         </select>
+        <select id="fSurface" class="hidden">
+          <option value="All">Any surface</option>
+          <option value="Sealed">Sealed</option>
+          <option value="Compact Gravel">Compact Gravel</option>
+          <option value="Gravel / Fire Trail">Gravel / Fire Trail</option>
+          <option value="Singletrack / MTB">Singletrack / MTB</option>
+          <option value="Mixed">Mixed</option>
+        </select>
         <input id="fSearch" type="search" placeholder="Search place or note..." />
       </div>
     </div>
@@ -1022,6 +1030,17 @@
       <div class="field">
         <label>Activities (comma-separated: Bike, Bushwalk, Ski Touring, Camp...)</label>
         <input id="fActivities" placeholder="Bike, Camp, Bushwalk" />
+      </div>
+      <div class="field hidden" id="fSurfaceWrap">
+        <label>Bike Surface</label>
+        <select id="fSurfaceField">
+          <option value="">Not set</option>
+          <option value="Sealed">Sealed</option>
+          <option value="Compact Gravel">Compact Gravel</option>
+          <option value="Gravel / Fire Trail">Gravel / Fire Trail</option>
+          <option value="Singletrack / MTB">Singletrack / MTB</option>
+          <option value="Mixed">Mixed</option>
+        </select>
       </div>
       <div class="field-row">
         <div class="field">
@@ -1805,6 +1824,35 @@
     $('lblDrive').textContent = state.labels.driveCol;
   }
 
+  const SURFACE_OPTIONS = ['Sealed', 'Compact Gravel', 'Gravel / Fire Trail', 'Singletrack / MTB', 'Mixed'];
+
+  function populateSurfaceSelects() {
+    const extras = [];
+    state.trips.forEach(t => {
+      const s = String(t.Surface || '').trim();
+      if (s && !SURFACE_OPTIONS.includes(s) && !extras.includes(s)) extras.push(s);
+    });
+    const opts = [...SURFACE_OPTIONS, ...extras];
+    const filterSel = $('fSurface');
+    const curFilter = filterSel.value || 'All';
+    filterSel.innerHTML = '<option value="All">Any surface</option>' +
+      opts.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('');
+    filterSel.value = opts.includes(curFilter) ? curFilter : 'All';
+
+    const formSel = $('fSurfaceField');
+    const curForm = formSel.value || '';
+    formSel.innerHTML = '<option value="">Not set</option>' +
+      opts.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('');
+    formSel.value = opts.includes(curForm) ? curForm : '';
+  }
+
+  function toggleSurfaceFieldVisibility() {
+    const act = ($('fActivities').value || '').toLowerCase();
+    const isBike = /\b(bike|bikepack|cycl|mtb|gravel|bici)\b|bike|cycl|gravel|mtb/.test(act);
+    const hasVal = !!$('fSurfaceField').value;
+    $('fSurfaceWrap').classList.toggle('hidden', !isBike && !hasVal);
+  }
+
   function buildAiPrompt() {
     const base = appBaseUrl();
     const { ageCol } = state.labels;
@@ -1812,8 +1860,8 @@
       'When I ask to add a trip to Adventurebase, reply with BOTH:',
       `1. A clickable Quick-Add link: ${base}#add=<URL-encoded JSON>`,
       '2. The compact JSON object below it as a fallback:',
-      `{"Name":"Trip Name","Priority":"Medium","Activities":"Bike, Camp","Region":"ACT / NSW","Location":"Start to Finish","Duration":"1 night","Duration Bucket":"Day / Overnight","Best Season":"Autumn, Spring","${ageCol}":"2","Cost":"Cheap","Lat":-35.28,"Lng":149.13,"Links":"https://...","Notes":"Factual route info only (distance, trailhead, permits)."}`,
-      `Use Duration options: "Day / Overnight", "Long Weekend (2-4d)", "1-2 Weeks", "Big Trip (3w+)". Use ${ageCol} from 0 to 11 or "12+".`
+      `{"Name":"Trip Name","Priority":"Medium","Activities":"Bike, Camp","Surface":"Compact Gravel","Region":"ACT / NSW","Location":"Start to Finish","Duration":"1 night","Duration Bucket":"Day / Overnight","Best Season":"Autumn, Spring","${ageCol}":"2","Cost":"Cheap","Lat":-35.28,"Lng":149.13,"Links":"https://...","Notes":"Factual route info only (distance, trailhead, permits)."}`,
+      `Use Duration options: "Day / Overnight", "Long Weekend (2-4d)", "1-2 Weeks", "Big Trip (3w+)". For Bike trips set Surface to one of: "Sealed", "Compact Gravel", "Gravel / Fire Trail", "Singletrack / MTB", "Mixed". Use ${ageCol} from 0 to 11 or "12+".`
     ].join('\n');
   }
 
@@ -1898,6 +1946,7 @@
     $('btnRefresh').classList.remove('hidden');
     initMap();
     detectLabelsFromData();
+    populateSurfaceSelects();
     renderAll();
     if (state.pendingAddPayload) {
       const p = state.pendingAddPayload;
@@ -2056,11 +2105,13 @@
     const status = $('fStatus').value;
     const dur = $('fDuration').value;
     const season = $('fSeason').value.toLowerCase();
+    const surface = $('fSurface').value;
     const q = $('fSearch').value.trim().toLowerCase();
 
     return state.trips.filter(t => {
       if (status !== 'All' && t.Status !== status) return false;
       if (state.catFilter !== 'all' && tripCategory(t) !== state.catFilter) return false;
+      if (state.catFilter === 'bike' && surface !== 'All' && String(t.Surface || '').trim() !== surface) return false;
       if (state.shortlistOnly && String(t.Shortlist || '').toLowerCase() !== 'yes') return false;
       if (state.nearOnly && parseDriveHours(t[state.labels.driveCol]) > 3) return false;
       if (maxAge < 12) {
@@ -2072,7 +2123,7 @@
         if (s && !s.includes('all year') && !s.includes(season)) return false;
       }
       if (q) {
-        const hay = `${t.Name} ${t.Location} ${t.Region} ${t.Activities} ${t.Notes}`.toLowerCase();
+        const hay = `${t.Name} ${t.Location} ${t.Region} ${t.Activities} ${t.Surface || ''} ${t.Notes}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -2106,6 +2157,7 @@
           ${isShort && !isDoneView ? '<span class="badge badge-both">⭐ Shortlist</span>' : ''}
           ${t.Priority === 'High' && t.Status !== 'Done' ? '<span class="badge badge-high">High priority</span>' : ''}
           ${(t.Activities || '').split(',').map(a => a.trim()).filter(Boolean).map(a => `<span class="badge">${esc(a)}</span>`).join('')}
+          ${t.Surface ? `<span class="badge">🛣️ ${esc(t.Surface)}</span>` : ''}
           <span class="badge">👶 ${esc(state.labels.kidName)} ${esc(ageDisp)}</span>
         </div>
         <div class="trip-meta">
@@ -2191,6 +2243,7 @@
                     <div class="tl-sub">
                       ${t.Dates ? `<span><strong>📅 ${esc(t.Dates)}</strong></span>` : ''}
                       ${t.Duration ? `<span>⏱ ${esc(t.Duration)}</span>` : ''}
+                      ${t.Surface ? `<span>🛣️ ${esc(t.Surface)}</span>` : ''}
                       ${driveVal ? `<span>🚗 ${esc(driveVal)}</span>` : ''}
                       ${t['Best Season'] ? `<span>🌤 ${esc(t['Best Season'])}</span>` : ''}
                       <span>👶 ${esc(kid)} ${esc(formatAgeBadge(t[state.labels.ageCol]))}</span>
@@ -2427,6 +2480,8 @@
     $('fTripStatus').value = data.Status || 'Upcoming';
     $('fPriority').value = data.Priority || 'Medium';
     $('fActivities').value = data.Activities || '';
+    $('fSurfaceField').value = data.Surface || '';
+    toggleSurfaceFieldVisibility();
     $('fRegion').value = data.Region || 'ACT / NSW';
     $('fLocation').value = data.Location || '';
     $('fDurationText').value = data.Duration || '';
@@ -2508,6 +2563,8 @@
     mapField('fTripStatus', ['Status', 'status']);
     mapField('fPriority', ['Priority', 'priority']);
     mapField('fActivities', ['Activities', 'activities', 'tags']);
+    mapField('fSurfaceField', ['Surface', 'surface']);
+    toggleSurfaceFieldVisibility();
     mapField('fRegion', ['Region', 'region']);
     mapField('fLocation', ['Location', 'location']);
     mapField('fDurationText', ['Duration', 'duration']);
@@ -2756,6 +2813,9 @@
       state.catFilter = btn.dataset.cat;
       document.querySelectorAll('#catPills .pill[data-cat]').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
+      const isBike = state.catFilter === 'bike';
+      $('fSurface').classList.toggle('hidden', !isBike);
+      if (!isBike) $('fSurface').value = 'All';
       renderExplore();
     });
   });
@@ -2821,10 +2881,11 @@
     if (state.mapVisible && map) setTimeout(() => { map.invalidateSize(); renderExplore(); }, 60);
   });
 
-  ['ageSlider', 'fStatus', 'fDuration', 'fSeason', 'fSearch'].forEach(id => {
+  ['ageSlider', 'fStatus', 'fDuration', 'fSeason', 'fSurface', 'fSearch'].forEach(id => {
     $(id).addEventListener('input', renderExplore);
     $(id).addEventListener('change', renderExplore);
   });
+  $('fActivities').addEventListener('input', toggleSurfaceFieldVisibility);
 
   ['sDuration', 'sSeason', 'sKidAge', 'sCat'].forEach(id => {
     $(id).addEventListener('change', updateSpinCount);
@@ -2891,6 +2952,7 @@
       Status: $('fTripStatus').value,
       Priority: $('fPriority').value,
       Activities: $('fActivities').value.trim(),
+      Surface: $('fSurfaceField').value.trim(),
       Region: $('fRegion').value,
       Location: $('fLocation').value.trim(),
       Duration: $('fDurationText').value.trim(),
