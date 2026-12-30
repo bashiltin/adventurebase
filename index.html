@@ -801,6 +801,7 @@
         <button class="pill" id="btnShortlistFilter">⭐ Shortlist</button>
         <button class="pill" id="btnDriveFilter">🚗 &lt; 3 hrs</button>
         <span style="flex:1;"></span>
+        <button class="pill" id="btnToggleRoutes">〰️ Routes</button>
         <button class="pill" id="btnToggleTimeline">📅 Timeline</button>
         <button class="pill" id="btnToggleMap">Hide Map</button>
       </div>
@@ -1006,7 +1007,10 @@
     <form id="tripForm">
       <input type="hidden" id="fTripId" />
       <div class="field">
-        <label>Trip Name *</label>
+        <label style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span>Trip Name *</span>
+          <button type="button" class="btn btn-soft btn-sm" id="btnGeminiFill" style="padding:3px 9px;font-size:0.78rem;">✨ Fill missing with Gemini</button>
+        </label>
         <input id="fName" required placeholder="e.g. Coastal Rail Trail" />
       </div>
       <div class="field-row">
@@ -1145,6 +1149,17 @@
         </div>
       </div>
       <div class="field">
+        <label style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span>Map Route <span id="fRouteStatus" style="font-weight:500;color:var(--forest-mid);"></span></span>
+          <span style="display:flex;gap:8px;align-items:center;">
+            <button type="button" class="btn btn-soft btn-sm" id="btnImportGpx" style="padding:2px 8px;font-size:0.76rem;">📂 Import GPX</button>
+            <button type="button" id="btnClearRoute" class="hidden" style="background:none;border:none;color:var(--muted);font-size:0.75rem;cursor:pointer;padding:0;text-decoration:underline;">Clear</button>
+          </span>
+        </label>
+        <input id="fGpxInput" type="file" accept=".gpx,.xml,application/gpx+xml" class="hidden" />
+        <input id="fRoute" placeholder="Optional: lat,lng; lat,lng; ... or tap Import GPX" />
+      </div>
+      <div class="field">
         <label>Links (trail guide / trip brief URLs, separate multiple with |)</label>
         <input id="fLinks" placeholder="https://..." />
       </div>
@@ -1269,6 +1284,7 @@
     shortlistOnly: false,
     nearOnly: false,
     viewMode: 'cards',
+    showAllRoutes: false,
     packType: 'bikepacking',
     packTicks: loadJson(STORAGE_PACK_TICKS, {}),
     mapVisible: true,
@@ -1280,6 +1296,8 @@
 
   let map = null;
   let markersLayer = null;
+  let allRoutesLayer = null;
+  let highlightRouteLayer = null;
   let markersById = {};
   let highlightMarker = null;
 
@@ -2014,7 +2032,137 @@
       maxZoom: 17
     });
     L.control.layers({ 'Map': osm, 'Topo': topo }, null, { position: 'topright' }).addTo(map);
+    allRoutesLayer = L.layerGroup().addTo(map);
+    highlightRouteLayer = L.layerGroup().addTo(map);
     markersLayer = L.layerGroup().addTo(map);
+  }
+
+  function parseRouteSegments(routeStr) {
+    const raw = String(routeStr || '').trim();
+    if (!raw) return [];
+    return raw.split('|').map(seg => {
+      const pts = [];
+      seg.split(';').forEach(pair => {
+        const parts = pair.trim().split(',');
+        if (parts.length >= 2) {
+          const lat = parseFloat(parts[0]);
+          const lng = parseFloat(parts[1]);
+          if (isFinite(lat) && isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+            pts.push([lat, lng]);
+          }
+        }
+      });
+      return pts;
+    }).filter(seg => seg.length >= 2);
+  }
+
+  function countRoutePoints(routeStr) {
+    return parseRouteSegments(routeStr).reduce((acc, seg) => acc + seg.length, 0);
+  }
+
+  function updateRouteStatusLabel() {
+    const pts = countRoutePoints($('fRoute').value);
+    $('fRouteStatus').textContent = pts ? `(${pts} pts)` : '';
+    $('btnClearRoute').classList.toggle('hidden', !pts && !$('fRoute').value.trim());
+  }
+
+  // Douglas-Peucker polyline simplification for browser-side GPX import
+  function simplifyPath(points, tolerance) {
+    if (points.length <= 2) return points;
+    const sqTol = tolerance * tolerance;
+    const keep = new Uint8Array(points.length);
+    keep[0] = 1;
+    keep[points.length - 1] = 1;
+    const stack = [[0, points.length - 1]];
+    while (stack.length) {
+      const [first, last] = stack.pop();
+      let maxDist = 0;
+      let index = -1;
+      const [ax, ay] = points[first];
+      const [bx, by] = points[last];
+      const dx = bx - ax;
+      const dy = by - ay;
+      const lenSq = dx * dx + dy * dy;
+      for (let i = first + 1; i < last; i++) {
+        const [px, py] = points[i];
+        let x = ax, y = ay;
+        if (lenSq > 0) {
+          let t = ((px - ax) * dx + (py - ay) * dy) / lenSq;
+          t = Math.max(0, Math.min(1, t));
+          x = ax + t * dx;
+          y = ay + t * dy;
+        }
+        const ddx = px - x;
+        const ddy = py - y;
+        const dSq = ddx * ddx + ddy * ddy;
+        if (dSq > maxDist) {
+          maxDist = dSq;
+          index = i;
+        }
+      }
+      if (maxDist > sqTol && index !== -1) {
+        keep[index] = 1;
+        stack.push([first, index], [index, last]);
+      }
+    }
+    return points.filter((_, idx) => keep[idx]);
+  }
+
+  function parseGpxToRoute(xmlText, maxPoints = 150) {
+    const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+    if (doc.querySelector('parsererror')) {
+      throw new Error('Could not read GPX XML file.');
+    }
+    const rawSegs = [];
+    const trksegs = Array.from(doc.getElementsByTagName('trkseg'));
+    trksegs.forEach(seg => {
+      const pts = Array.from(seg.getElementsByTagName('trkpt')).map(el => [
+        parseFloat(el.getAttribute('lat')),
+        parseFloat(el.getAttribute('lon'))
+      ]).filter(p => isFinite(p[0]) && isFinite(p[1]));
+      if (pts.length >= 2) rawSegs.push(pts);
+    });
+    if (!rawSegs.length) {
+      const rtePts = Array.from(doc.getElementsByTagName('rtept')).map(el => [
+        parseFloat(el.getAttribute('lat')),
+        parseFloat(el.getAttribute('lon'))
+      ]).filter(p => isFinite(p[0]) && isFinite(p[1]));
+      if (rtePts.length >= 2) rawSegs.push(rtePts);
+    }
+    if (!rawSegs.length) {
+      throw new Error('No track or route points found in this GPX file.');
+    }
+
+    const totalRaw = rawSegs.reduce((a, s) => a + s.length, 0);
+    const simplified = rawSegs.map(seg => {
+      const budget = Math.max(10, Math.round((seg.length / totalRaw) * maxPoints));
+      if (seg.length <= budget) return seg;
+      let lo = 0.00001, hi = 0.5, best = seg;
+      for (let iter = 0; iter < 16; iter++) {
+        const mid = (lo + hi) / 2;
+        const cand = simplifyPath(seg, mid);
+        if (cand.length > budget) {
+          lo = mid;
+        } else {
+          best = cand;
+          hi = mid;
+        }
+      }
+      return best.length >= 2 ? best : [seg[0], seg[seg.length - 1]];
+    });
+
+    const routeStr = simplified
+      .map(seg => seg.map(([lat, lng]) => `${lat.toFixed(4)},${lng.toFixed(4)}`).join(';'))
+      .join('|');
+    const allPts = simplified.flat();
+    const mid = allPts[Math.floor(allPts.length / 2)];
+    return {
+      routeStr,
+      pointCount: allPts.length,
+      rawCount: totalRaw,
+      midLat: mid[0].toFixed(4),
+      midLng: mid[1].toFixed(4)
+    };
   }
 
   function clearMapHighlight() {
@@ -2022,15 +2170,27 @@
       map.removeLayer(highlightMarker);
       highlightMarker = null;
     }
+    if (highlightRouteLayer) {
+      highlightRouteLayer.clearLayers();
+    }
   }
 
   function highlightTripOnMap(t) {
     if (!map || !t) return;
     clearMapHighlight();
-    const lat = parseFloat(t.Lat), lng = parseFloat(t.Lng);
-    if (isNaN(lat) || isNaN(lng)) return;
     const cat = tripCategory(t);
     const meta = CAT_META[cat];
+    const segs = parseRouteSegments(t.Route);
+    if (segs.length && highlightRouteLayer) {
+      segs.forEach(seg => {
+        L.polyline(seg, { color: '#fff', weight: 7, opacity: 0.88, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(highlightRouteLayer);
+        L.polyline(seg, { color: meta.color, weight: 4, opacity: 0.96, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(highlightRouteLayer);
+        L.circleMarker(seg[0], { radius: 4.5, fillColor: '#fff', color: meta.color, weight: 2.5, fillOpacity: 1, interactive: false }).addTo(highlightRouteLayer);
+        L.circleMarker(seg[seg.length - 1], { radius: 4.5, fillColor: meta.color, color: '#fff', weight: 2, fillOpacity: 1, interactive: false }).addTo(highlightRouteLayer);
+      });
+    }
+    const lat = parseFloat(t.Lat), lng = parseFloat(t.Lng);
+    if (isNaN(lat) || isNaN(lng)) return;
     const emoji = tripEmoji(t);
     const icon = L.divIcon({
       className: '',
@@ -2045,15 +2205,26 @@
     if (!map || !markersLayer) return;
     clearMapHighlight();
     markersLayer.clearLayers();
+    if (allRoutesLayer) allRoutesLayer.clearLayers();
     markersById = {};
     const coords = [];
     filteredTrips.forEach(t => {
+      const cat = tripCategory(t);
+      const meta = CAT_META[cat];
+      const segs = parseRouteSegments(t.Route);
+      if (state.showAllRoutes && segs.length && allRoutesLayer) {
+        segs.forEach(seg => {
+          const line = L.polyline(seg, { color: meta.color, weight: 3, opacity: 0.72, lineCap: 'round', lineJoin: 'round' });
+          line.on('click', () => {
+            if (markersById[t.ID]) markersById[t.ID].openPopup();
+          });
+          allRoutesLayer.addLayer(line);
+        });
+      }
       const lat = parseFloat(t.Lat);
       const lng = parseFloat(t.Lng);
       if (isNaN(lat) || isNaN(lng)) return;
       coords.push([lat, lng]);
-      const cat = tripCategory(t);
-      const meta = CAT_META[cat];
       const emoji = tripEmoji(t);
       const isShort = String(t.Shortlist || '').toLowerCase() === 'yes';
       const m = L.circleMarker([lat, lng], {
@@ -2495,6 +2666,8 @@
     $('fShortlist').value = String(data.Shortlist || '').toLowerCase() === 'yes' ? 'Yes' : '';
     $('fLat').value = data.Lat || '';
     $('fLng').value = data.Lng || '';
+    $('fRoute').value = data.Route || '';
+    updateRouteStatusLabel();
     $('fLinks').value = data.Links || '';
     $('fPhotoAlbum').value = data['Photo Album URL'] || '';
     $('fNotes').value = data.Notes || '';
@@ -2581,6 +2754,8 @@
     mapField('fShortlist', ['Shortlist', 'shortlist']);
     mapField('fLat', ['Lat', 'lat', 'latitude']);
     mapField('fLng', ['Lng', 'lng', 'longitude']);
+    mapField('fRoute', ['Route', 'route']);
+    updateRouteStatusLabel();
     mapField('fLinks', ['Links', 'links', 'url']);
     mapField('fPhotoAlbum', ['Photo Album URL', 'photoAlbumUrl', 'album']);
     mapField('fNotes', ['Notes', 'notes', 'description']);
@@ -2649,10 +2824,20 @@
       $('btnToggleMap').textContent = 'Hide Map';
     }
     const lat = parseFloat(t.Lat), lng = parseFloat(t.Lng);
-    if (!isNaN(lat) && !isNaN(lng) && map) {
+    const segs = parseRouteSegments(t.Route);
+    if ((!isNaN(lat) && !isNaN(lng) || segs.length) && map) {
       setTimeout(() => {
         map.invalidateSize();
-        map.setView([lat, lng], 9, { animate: true });
+        if (segs.length) {
+          const allPts = segs.flat();
+          try {
+            map.fitBounds(allPts, { padding: [45, 45], maxZoom: 11, animate: true });
+          } catch (_) {
+            if (!isNaN(lat) && !isNaN(lng)) map.setView([lat, lng], 9, { animate: true });
+          }
+        } else {
+          map.setView([lat, lng], 9, { animate: true });
+        }
         highlightTripOnMap(t);
         if (markersById[id]) markersById[id].openPopup();
         $('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2833,6 +3018,12 @@
     renderExplore();
   });
 
+  $('btnToggleRoutes').addEventListener('click', () => {
+    state.showAllRoutes = !state.showAllRoutes;
+    $('btnToggleRoutes').classList.toggle('active', state.showAllRoutes);
+    renderExplore();
+  });
+
   $('btnToggleTimeline').addEventListener('click', () => {
     state.viewMode = state.viewMode === 'timeline' ? 'cards' : 'timeline';
     $('btnToggleTimeline').classList.toggle('active', state.viewMode === 'timeline');
@@ -2886,6 +3077,110 @@
     $(id).addEventListener('change', renderExplore);
   });
   $('fActivities').addEventListener('input', toggleSurfaceFieldVisibility);
+  $('fRoute').addEventListener('input', updateRouteStatusLabel);
+  $('btnImportGpx').addEventListener('click', () => $('fGpxInput').click());
+  $('btnClearRoute').addEventListener('click', () => {
+    $('fRoute').value = '';
+    updateRouteStatusLabel();
+  });
+  $('fGpxInput').addEventListener('change', async e => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const res = parseGpxToRoute(text, 150);
+      $('fRoute').value = res.routeStr;
+      if (!$('fLat').value.trim() && !$('fLng').value.trim()) {
+        $('fLat').value = res.midLat;
+        $('fLng').value = res.midLng;
+      }
+      updateRouteStatusLabel();
+      toast(`Imported GPX: ${res.rawCount} pts simplified to ${res.pointCount} pts. Tap Save.`);
+    } catch (err) {
+      toast('GPX import failed: ' + err.message);
+    }
+  });
+
+  $('btnGeminiFill').addEventListener('click', async () => {
+    const name = $('fName').value.trim();
+    const links = $('fLinks').value.trim();
+    if (!name && !links) {
+      return toast('Enter a trip name or link first.');
+    }
+    const btn = $('btnGeminiFill');
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '✨ Looking up...';
+    try {
+      const res = await apiPost({
+        action: 'autoFillTrip',
+        trip: {
+          Name: name,
+          Activities: $('fActivities').value.trim(),
+          Region: $('fRegion').value,
+          Location: $('fLocation').value.trim(),
+          Duration: $('fDurationText').value.trim(),
+          Links: links
+        }
+      });
+      const f = res.fields || {};
+      let filled = 0;
+      const fillIfBlank = (id, val) => {
+        if (val !== undefined && val !== null && String(val).trim() !== '' && !$(id).value.trim()) {
+          $(id).value = String(val).trim();
+          filled++;
+        }
+      };
+      const fillSelectIfValid = (id, val, allowReplace) => {
+        const v = String(val || '').trim();
+        if (!v) return;
+        const sel = $(id);
+        const match = Array.from(sel.options).find(o => o.value.toLowerCase() === v.toLowerCase());
+        if (match && (allowReplace || !sel.value)) {
+          if (sel.value !== match.value) {
+            sel.value = match.value;
+            filled++;
+          }
+        }
+      };
+      fillIfBlank('fName', f.Name);
+      fillIfBlank('fActivities', f.Activities);
+      fillSelectIfValid('fSurfaceField', f.Surface, false);
+      toggleSurfaceFieldVisibility();
+      const isNew = !$('fTripId').value.trim();
+      fillSelectIfValid('fRegion', f.Region, isNew || !$('fLocation').value.trim());
+      fillIfBlank('fLocation', f.Location);
+      fillIfBlank('fDurationText', f.Duration);
+      fillSelectIfValid('fDurationBucket', f['Duration Bucket'], isNew || !$('fDurationText').value.trim());
+      fillIfBlank('fSeasonText', f['Best Season']);
+      if (f.IdealAge !== undefined && f.IdealAge !== null && String(f.IdealAge).trim() !== '' && (isNew || $('fMinAge').value === '12+')) {
+        const normAge = formatMinAge(f.IdealAge);
+        if ($('fMinAge').value !== normAge) {
+          $('fMinAge').value = normAge;
+          filled++;
+        }
+      }
+      fillIfBlank('fCost', f.Cost);
+      fillIfBlank('fDrive', f.DriveTime);
+      fillIfBlank('fLat', f.Lat);
+      fillIfBlank('fLng', f.Lng);
+      fillIfBlank('fLinks', f.Links);
+      fillIfBlank('fRoute', f.Route);
+      updateRouteStatusLabel();
+      toast(filled ? `Filled ${filled} fields (${res.model || 'Gemini'}). Review and tap Save.` : 'No missing fields found to fill.');
+    } catch (err) {
+      const msg = String(err.message || err);
+      if (msg.includes('Unknown action: autoFillTrip')) {
+        toast('Redeploy Code.gs in Apps Script first to enable Gemini auto-fill.');
+      } else {
+        toast('Gemini auto-fill: ' + msg);
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
+  });
 
   ['sDuration', 'sSeason', 'sKidAge', 'sCat'].forEach(id => {
     $(id).addEventListener('change', updateSpinCount);
@@ -2965,6 +3260,7 @@
       Shortlist: $('fShortlist').value,
       Lat: $('fLat').value.trim(),
       Lng: $('fLng').value.trim(),
+      Route: $('fRoute').value.trim(),
       Links: $('fLinks').value.trim(),
       'Photo Album URL': $('fPhotoAlbum').value.trim(),
       Notes: $('fNotes').value.trim()
