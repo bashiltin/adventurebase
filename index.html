@@ -102,8 +102,137 @@
     .btn-ghost { background: rgba(255,255,255,0.14); color: #fff; }
     .btn-outline { background: #fff; color: var(--ink); border: 1px solid var(--border); }
     .btn-gold { background: var(--gold-soft); color: #8A5B0B; border: 1px solid #F2D694; }
+    .btn-danger { background: #FEF2F2; color: var(--danger); border: 1px solid #FECACA; }
+    .btn-danger:hover { background: #FEE2E2; }
     .btn-sm { padding: 5px 10px; font-size: 0.82rem; border-radius: 8px; }
     .btn-block { width: 100%; }
+
+    /* Custom Date Picker */
+    .date-trigger {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink);
+      font-size: 0.9rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      cursor: pointer;
+      text-align: left;
+    }
+    .date-trigger.empty { color: var(--muted); }
+    .date-trigger.active {
+      border-color: var(--forest);
+      box-shadow: 0 0 0 2px rgba(27, 67, 50, 0.14);
+    }
+    .cal-popover {
+      background: #FAFAF7;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      margin: -4px 0 13px;
+      box-shadow: 0 4px 14px rgba(27, 67, 50, 0.08);
+    }
+    .cal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .cal-nav {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 1rem;
+      line-height: 1;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .cal-selects {
+      display: flex;
+      gap: 6px;
+      flex: 1;
+      justify-content: center;
+    }
+    .cal-select {
+      padding: 5px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink);
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .cal-quick {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      justify-content: center;
+      margin-bottom: 8px;
+    }
+    .cal-chip {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--forest);
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .cal-chip:hover { background: var(--forest-light); border-color: var(--forest-mid); }
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 3px;
+    }
+    .cal-dow {
+      text-align: center;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--muted);
+      padding: 3px 0;
+    }
+    .cal-dow.wknd { color: var(--terra); }
+    .cal-day {
+      height: 32px;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      background: #fff;
+      color: var(--ink);
+      font-size: 0.83rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+    .cal-day.wknd { background: #FEF6EE; color: #9A3412; }
+    .cal-day:hover { border-color: var(--forest-mid); }
+    .cal-day.today { border-color: var(--terra); font-weight: 700; }
+    .cal-day.in-range { background: var(--forest-light); color: var(--forest); font-weight: 600; }
+    .cal-day.sel { background: var(--forest) !important; color: #fff !important; font-weight: 700; border-color: var(--forest); }
+    .cal-empty { height: 32px; }
+    .cal-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px solid var(--border);
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
 
     /* Main container */
     .container {
@@ -956,16 +1085,19 @@
       <div class="field-row">
         <div class="field">
           <label>Start Date (planned or completed)</label>
-          <input id="fDateStart" type="date" />
+          <input id="fDateStart" type="hidden" />
+          <button type="button" id="fDateStartBtn" class="date-trigger empty"><span>Pick start date...</span><span>📅</span></button>
         </div>
         <div class="field">
           <label style="display:flex;justify-content:space-between;align-items:center;">
             <span>End Date (optional)</span>
             <button type="button" id="btnClearDates" style="background:none;border:none;color:var(--muted);font-size:0.75rem;cursor:pointer;padding:0;text-decoration:underline;">Clear</button>
           </label>
-          <input id="fDateEnd" type="date" />
+          <input id="fDateEnd" type="hidden" />
+          <button type="button" id="fDateEndBtn" class="date-trigger empty"><span>Optional...</span><span>📅</span></button>
         </div>
       </div>
+      <div class="cal-popover hidden" id="tripDateCal"></div>
       <div class="field-row">
         <div class="field">
           <label>Cost</label>
@@ -1006,7 +1138,10 @@
         <textarea id="fNotes" placeholder="Route highlights, campsites, pub stops, tips..."></textarea>
       </div>
       <div style="display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-top:14px;">
-        <button type="button" class="btn btn-soft btn-sm hidden" id="btnQuickDone">✓ Mark Done Today</button>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-soft btn-sm hidden" id="btnQuickDone">✓ Mark Done Today</button>
+          <button type="button" class="btn btn-danger btn-sm hidden" id="btnDeleteTrip">🗑️ Delete</button>
+        </div>
         <div style="display:flex;gap:8px;margin-left:auto;">
           <button type="button" class="btn btn-outline" data-close="tripModalBackdrop">Cancel</button>
           <button type="submit" class="btn btn-primary" id="btnSaveTrip">Save to Google Sheet</button>
@@ -1028,13 +1163,16 @@
     <div class="field-row">
       <div class="field">
         <label>Start Date</label>
-        <input id="calStart" type="date" />
+        <input id="calStart" type="hidden" />
+        <button type="button" id="calStartBtn" class="date-trigger empty"><span>Pick start date...</span><span>📅</span></button>
       </div>
       <div class="field">
         <label>End Date (inclusive)</label>
-        <input id="calEnd" type="date" />
+        <input id="calEnd" type="hidden" />
+        <button type="button" id="calEndBtn" class="date-trigger empty"><span>Pick end date...</span><span>📅</span></button>
       </div>
     </div>
+    <div class="cal-popover" id="modalDateCal"></div>
     <label style="display:flex;align-items:center;gap:8px;font-size:0.86rem;margin:2px 0 14px;cursor:pointer;">
       <input type="checkbox" id="calSaveDates" checked />
       Save these dates to Adventurebase (shows in Timeline)
@@ -1264,11 +1402,225 @@
   }
 
   // --- CALENDAR HELPERS ---
+  const CAL_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const CAL_MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const CAL_MONTHS_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
   function formatIsoDate(d) {
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, '0');
     const day = String(d.getDate()).padStart(2, '0');
     return `${y}-${m}-${day}`;
+  }
+
+  function formatPrettyDate(iso) {
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+    const [y, m, d] = iso.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    return `${CAL_DAYS[dt.getDay()]} ${d} ${CAL_MONTHS_SHORT[m - 1]} ${y}`;
+  }
+
+  function createDatePicker({ startInputId, endInputId, startBtnId, endBtnId, containerId, startPlaceholder, endPlaceholder, autoClose }) {
+    const now = new Date();
+    const ctx = {
+      viewYear: now.getFullYear(),
+      viewMonth: now.getMonth(),
+      target: 'start',
+      open: !autoClose
+    };
+
+    function syncTriggers() {
+      const sVal = $(startInputId).value.trim();
+      const eVal = $(endInputId).value.trim();
+      const sBtn = $(startBtnId);
+      const eBtn = $(endBtnId);
+      sBtn.innerHTML = `<span>${sVal ? esc(formatPrettyDate(sVal)) : esc(startPlaceholder)}</span><span>📅</span>`;
+      eBtn.innerHTML = `<span>${eVal ? esc(formatPrettyDate(eVal)) : esc(endPlaceholder)}</span><span>📅</span>`;
+      sBtn.classList.toggle('empty', !sVal);
+      eBtn.classList.toggle('empty', !eVal);
+      sBtn.classList.toggle('active', ctx.open && ctx.target === 'start');
+      eBtn.classList.toggle('active', ctx.open && ctx.target === 'end');
+    }
+
+    function jumpToIso(iso) {
+      if (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+        const [y, m] = iso.split('-').map(Number);
+        ctx.viewYear = y;
+        ctx.viewMonth = m - 1;
+      } else {
+        const d = new Date();
+        ctx.viewYear = d.getFullYear();
+        ctx.viewMonth = d.getMonth();
+      }
+    }
+
+    function render() {
+      const box = $(containerId);
+      syncTriggers();
+      if (!ctx.open) {
+        box.classList.add('hidden');
+        return;
+      }
+      box.classList.remove('hidden');
+      const sVal = $(startInputId).value.trim();
+      const eVal = $(endInputId).value.trim();
+      const todayIso = formatIsoDate(new Date());
+
+      const minYear = Math.min(2020, ctx.viewYear);
+      const maxYear = Math.max(2045, ctx.viewYear + 5);
+      let yearOpts = '';
+      for (let y = minYear; y <= maxYear; y++) {
+        yearOpts += `<option value="${y}" ${y === ctx.viewYear ? 'selected' : ''}>${y}</option>`;
+      }
+      const monthOpts = CAL_MONTHS_FULL.map((name, idx) =>
+        `<option value="${idx}" ${idx === ctx.viewMonth ? 'selected' : ''}>${name}</option>`
+      ).join('');
+
+      const firstDay = new Date(ctx.viewYear, ctx.viewMonth, 1);
+      // Monday-first offset (0 = Mon ... 6 = Sun)
+      const startOffset = (firstDay.getDay() + 6) % 7;
+      const daysInMonth = new Date(ctx.viewYear, ctx.viewMonth + 1, 0).getDate();
+
+      let cells = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d, i) =>
+        `<div class="cal-dow${i >= 5 ? ' wknd' : ''}">${d}</div>`
+      ).join('');
+      for (let i = 0; i < startOffset; i++) {
+        cells += '<div class="cal-empty"></div>';
+      }
+      for (let day = 1; day <= daysInMonth; day++) {
+        const iso = `${ctx.viewYear}-${String(ctx.viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const dow = (startOffset + day - 1) % 7;
+        const isWknd = dow >= 5;
+        const isToday = iso === todayIso;
+        const isSel = iso === sVal || iso === eVal;
+        const isRange = sVal && eVal && iso > sVal && iso < eVal;
+        const cls = ['cal-day', isWknd ? 'wknd' : '', isToday ? 'today' : '', isRange ? 'in-range' : '', isSel ? 'sel' : ''].filter(Boolean).join(' ');
+        cells += `<button type="button" class="${cls}" data-cal-iso="${iso}">${day}</button>`;
+      }
+
+      box.innerHTML = `
+        <div class="cal-head">
+          <button type="button" class="cal-nav" data-cal-nav="-1" title="Previous month">‹</button>
+          <div class="cal-selects">
+            <select class="cal-select" data-cal-month aria-label="Month">${monthOpts}</select>
+            <select class="cal-select" data-cal-year aria-label="Year">${yearOpts}</select>
+          </div>
+          <button type="button" class="cal-nav" data-cal-nav="1" title="Next month">›</button>
+        </div>
+        <div class="cal-quick">
+          <button type="button" class="cal-chip" data-cal-jump="today">Today</button>
+          <button type="button" class="cal-chip" data-cal-jump="1">+1y</button>
+          <button type="button" class="cal-chip" data-cal-jump="3">+3y</button>
+          <button type="button" class="cal-chip" data-cal-jump="5">+5y</button>
+          <button type="button" class="cal-chip" data-cal-jump="10">+10y</button>
+        </div>
+        <div class="cal-grid">${cells}</div>
+        <div class="cal-foot">
+          <span>Picking <strong>${ctx.target === 'start' ? 'Start Date' : 'End Date'}</strong> · Sat/Sun shaded</span>
+          ${autoClose ? '<button type="button" class="cal-chip" data-cal-done>Done</button>' : ''}
+        </div>
+      `;
+    }
+
+    $(containerId).addEventListener('click', e => {
+      const dayBtn = e.target.closest('[data-cal-iso]');
+      if (dayBtn) {
+        const iso = dayBtn.dataset.calIso;
+        const curStart = $(startInputId).value.trim();
+        const curEnd = $(endInputId).value.trim();
+        if (ctx.target === 'start') {
+          $(startInputId).value = iso;
+          if (curEnd && curEnd < iso) {
+            $(endInputId).value = autoClose ? '' : iso;
+          }
+          ctx.target = 'end';
+          render();
+        } else {
+          if (curStart && iso < curStart) {
+            $(startInputId).value = iso;
+            $(endInputId).value = curStart;
+          } else {
+            if (!curStart) $(startInputId).value = iso;
+            $(endInputId).value = iso;
+          }
+          if (autoClose) {
+            ctx.open = false;
+          } else {
+            ctx.target = 'start';
+          }
+          render();
+        }
+        return;
+      }
+      const navBtn = e.target.closest('[data-cal-nav]');
+      if (navBtn) {
+        const delta = parseInt(navBtn.dataset.calNav, 10);
+        const dt = new Date(ctx.viewYear, ctx.viewMonth + delta, 1);
+        ctx.viewYear = dt.getFullYear();
+        ctx.viewMonth = dt.getMonth();
+        render();
+        return;
+      }
+      const jumpBtn = e.target.closest('[data-cal-jump]');
+      if (jumpBtn) {
+        const val = jumpBtn.dataset.calJump;
+        if (val === 'today') {
+          const d = new Date();
+          ctx.viewYear = d.getFullYear();
+          ctx.viewMonth = d.getMonth();
+        } else {
+          ctx.viewYear += parseInt(val, 10);
+        }
+        render();
+        return;
+      }
+      if (e.target.closest('[data-cal-done]')) {
+        ctx.open = false;
+        render();
+      }
+    });
+
+    $(containerId).addEventListener('change', e => {
+      if (e.target.matches('[data-cal-month]')) {
+        ctx.viewMonth = parseInt(e.target.value, 10);
+        render();
+      } else if (e.target.matches('[data-cal-year]')) {
+        ctx.viewYear = parseInt(e.target.value, 10);
+        render();
+      }
+    });
+
+    function openFor(which) {
+      if (autoClose && ctx.open && ctx.target === which) {
+        ctx.open = false;
+        render();
+        return;
+      }
+      ctx.target = which;
+      ctx.open = true;
+      const focusIso = which === 'end'
+        ? ($(endInputId).value.trim() || $(startInputId).value.trim())
+        : $(startInputId).value.trim();
+      jumpToIso(focusIso);
+      render();
+    }
+
+    $(startBtnId).addEventListener('click', () => openFor('start'));
+    $(endBtnId).addEventListener('click', () => openFor('end'));
+
+    return {
+      setValues(startIso, endIso, keepOpen) {
+        $(startInputId).value = startIso || '';
+        $(endInputId).value = endIso || '';
+        ctx.target = 'start';
+        ctx.open = keepOpen !== undefined ? keepOpen : !autoClose;
+        jumpToIso(startIso || endIso);
+        render();
+      },
+      refresh() {
+        render();
+      }
+    };
   }
 
   function addDaysIso(iso, days) {
@@ -1570,7 +1922,7 @@
     try {
       if (!silent) toast('Syncing from Google Sheet...');
       const data = await apiGetAll();
-      state.trips = data.trips || [];
+      state.trips = (data.trips || []).filter(t => String(t.Status || '').toLowerCase() !== 'deleted');
       state.packing = data.packing || [];
       saveJson(STORAGE_CACHE, { trips: state.trips, packing: state.packing, ts: Date.now() });
       showAppShell();
@@ -2040,12 +2392,35 @@
   }
 
   // --- MODALS & ACTIONS ---
+  const tripDatePicker = createDatePicker({
+    startInputId: 'fDateStart',
+    endInputId: 'fDateEnd',
+    startBtnId: 'fDateStartBtn',
+    endBtnId: 'fDateEndBtn',
+    containerId: 'tripDateCal',
+    startPlaceholder: 'Pick start date...',
+    endPlaceholder: 'Optional...',
+    autoClose: true
+  });
+
+  const calDatePicker = createDatePicker({
+    startInputId: 'calStart',
+    endInputId: 'calEnd',
+    startBtnId: 'calStartBtn',
+    endBtnId: 'calEndBtn',
+    containerId: 'modalDateCal',
+    startPlaceholder: 'Pick start date...',
+    endPlaceholder: 'Pick end date...',
+    autoClose: false
+  });
+
   function openTripModal(trip, prefill) {
     const isEdit = !!(trip && trip.ID);
     const data = trip || prefill || {};
     $('tripModalTitle').textContent = isEdit ? 'Edit Adventure' : 'Add Adventure';
     $('aiImportBox').classList.toggle('hidden', isEdit);
     $('btnQuickDone').classList.toggle('hidden', !isEdit || data.Status === 'Done');
+    $('btnDeleteTrip').classList.toggle('hidden', !isEdit);
     $('aiPasteInput').value = '';
     $('fTripId').value = data.ID || '';
     $('fName').value = data.Name || '';
@@ -2060,8 +2435,7 @@
     $('fMinAge').value = formatMinAge(data[state.labels.ageCol]);
     $('fCost').value = data.Cost || '';
     const dateMatches = String(data.Dates || '').match(/\d{4}-\d{2}-\d{2}/g) || [];
-    $('fDateStart').value = dateMatches[0] || '';
-    $('fDateEnd').value = dateMatches[1] || '';
+    tripDatePicker.setValues(dateMatches[0] || '', dateMatches[1] || '', false);
     $('fDrive').value = data[state.labels.driveCol] || '';
     $('fShortlist').value = String(data.Shortlist || '').toLowerCase() === 'yes' ? 'Yes' : '';
     $('fLat').value = data.Lat || '';
@@ -2143,8 +2517,9 @@
     $('fMinAge').value = formatMinAge($('fMinAge').value);
     mapField('fCost', ['Cost', 'cost']);
     const aiDates = String(obj.Dates || obj.dates || '').match(/\d{4}-\d{2}-\d{2}/g) || [];
-    if (aiDates[0]) $('fDateStart').value = aiDates[0];
-    if (aiDates[1]) $('fDateEnd').value = aiDates[1];
+    if (aiDates.length) {
+      tripDatePicker.setValues(aiDates[0] || '', aiDates[1] || '', false);
+    }
     mapField('fDrive', [state.labels.driveCol, 'Drive Time', 'drive']);
     mapField('fShortlist', ['Shortlist', 'shortlist']);
     mapField('fLat', ['Lat', 'lat', 'latitude']);
@@ -2182,8 +2557,9 @@
     $('calTripId').value = t.ID;
     $('calModalTitle').textContent = `${tripEmoji(t)} Add to Calendar`;
     $('calTripMeta').textContent = `${t.Name}${t.Duration ? ' · ' + t.Duration : ''}${t.Location ? ' · ' + t.Location : ''}`;
-    $('calStart').value = liveStart || parsed.start;
-    $('calEnd').value = liveEnd || (liveStart ? addDaysIso(liveStart, guessNights(t)) : parsed.end);
+    const startIso = liveStart || parsed.start;
+    const endIso = liveEnd || (liveStart ? addDaysIso(liveStart, guessNights(t)) : parsed.end);
+    calDatePicker.setValues(startIso, endIso, true);
     $('calSaveDates').checked = !parsed.hasExisting || Boolean(liveStart);
     $('calModalBackdrop').classList.remove('hidden');
   };
@@ -2264,22 +2640,39 @@
   $('btnQuickDone').addEventListener('click', () => {
     $('fTripStatus').value = 'Done';
     if (!$('fDateStart').value) {
-      $('fDateStart').value = formatIsoDate(new Date());
+      tripDatePicker.setValues(formatIsoDate(new Date()), '', false);
     }
     $('fPhotoAlbum').focus();
     toast('Marked Done with today\'s date! Add Apple Photos URL if ready, then Save.');
   });
 
-  $('btnClearDates').addEventListener('click', () => {
-    $('fDateStart').value = '';
-    $('fDateEnd').value = '';
+  $('btnDeleteTrip').addEventListener('click', async () => {
+    const id = $('fTripId').value.trim();
+    if (!id) return;
+    const t = state.trips.find(x => x.ID === id);
+    const label = t ? t.Name : 'this trip';
+    if (!confirm(`Delete "${label}"?\n\nIt will be removed from Adventurebase (still recoverable in the Google Sheet if needed).`)) {
+      return;
+    }
+    $('btnDeleteTrip').disabled = true;
+    $('btnSaveTrip').disabled = true;
+    try {
+      await apiPost({ action: 'updateTrip', id, updates: { Status: 'Deleted' } });
+      state.trips = state.trips.filter(x => x.ID !== id);
+      saveJson(STORAGE_CACHE, { trips: state.trips, packing: state.packing, ts: Date.now() });
+      $('tripModalBackdrop').classList.add('hidden');
+      renderAll();
+      toast(`Deleted "${label}"`);
+    } catch (err) {
+      toast('Delete error: ' + err.message);
+    } finally {
+      $('btnDeleteTrip').disabled = false;
+      $('btnSaveTrip').disabled = false;
+    }
   });
 
-  $('fDateStart').addEventListener('change', () => {
-    const s = $('fDateStart').value;
-    if (s && $('fDateEnd').value && $('fDateEnd').value < s) {
-      $('fDateEnd').value = s;
-    }
+  $('btnClearDates').addEventListener('click', () => {
+    tripDatePicker.setValues('', '', false);
   });
 
   $('btnRefresh').addEventListener('click', () => syncData(false));
@@ -2541,7 +2934,7 @@
   const cached = loadJson(STORAGE_CACHE, null);
   if (state.cfg.url && state.cfg.key) {
     if (cached && Array.isArray(cached.trips) && cached.trips.length) {
-      state.trips = cached.trips;
+      state.trips = cached.trips.filter(t => String(t.Status || '').toLowerCase() !== 'deleted');
       state.packing = cached.packing || [];
       showAppShell();
       syncData(true);
