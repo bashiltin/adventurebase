@@ -249,6 +249,8 @@
       box-shadow: var(--shadow);
       margin-bottom: 14px;
       z-index: 1;
+      touch-action: none;
+      overscroll-behavior: contain;
     }
     @media (min-width: 860px) {
       #map { height: 420px; }
@@ -655,7 +657,7 @@
   <section id="tabExplore">
     <div class="panel">
       <div class="age-bar">
-        <div class="age-label" id="ageLabel">👶 Kid Age: All trips (up to 12)</div>
+        <div class="age-label" id="ageLabel">👶 Kid Ideal Age: All (incl. 12+)</div>
         <input id="ageSlider" class="age-slider" type="range" min="0" max="12" step="1" value="12" />
         <span style="font-size:0.8rem;color:var(--muted);" id="matchCount">0 trips</span>
       </div>
@@ -912,11 +914,11 @@
       </div>
       <div class="field-row">
         <div class="field">
-          <label>Duration</label>
+          <label>Nights / Details</label>
           <input id="fDurationText" placeholder="e.g. 2 nights" />
         </div>
         <div class="field">
-          <label>Duration Bucket</label>
+          <label>Duration</label>
           <select id="fDurationBucket">
             <option value="Day / Overnight">Day / Overnight</option>
             <option value="Long Weekend (2-4d)">Long Weekend (2-4d)</option>
@@ -931,8 +933,23 @@
           <input id="fSeasonText" placeholder="Autumn, Spring" />
         </div>
         <div class="field">
-          <label id="lblMinAge">Kid Min Age (0 to 12)</label>
-          <input id="fMinAge" type="number" min="0" max="12" step="0.5" placeholder="0 to 12" />
+          <label id="lblMinAge">Kid Ideal Age</label>
+          <select id="fMinAge">
+            <option value="0">0 (Baby)</option>
+            <option value="1">1</option>
+            <option value="1.5">1.5</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+            <option value="5">5</option>
+            <option value="6">6</option>
+            <option value="7">7</option>
+            <option value="8">8</option>
+            <option value="9">9</option>
+            <option value="10">10</option>
+            <option value="11">11</option>
+            <option value="12+" selected>12+</option>
+          </select>
         </div>
       </div>
       <div class="field-row">
@@ -1078,7 +1095,7 @@
     packing: [],
     labels: {
       kidName: 'Kid',
-      ageCol: 'Kid Min Age',
+      ageCol: 'Kid Ideal Age',
       withKidCol: 'With Kid',
       kidCat: 'kid',
       driveCol: 'Drive Time'
@@ -1164,14 +1181,21 @@
   function parseMinAge(raw) {
     const s = String(raw || '').trim().toLowerCase();
     if (!s || s.includes('adult')) return 12;
-    const n = parseFloat(s);
-    if (isNaN(n)) return 12;
+    const m = s.match(/\d+(?:\.\d+)?/);
+    if (!m) return 12;
+    const n = parseFloat(m[0]);
     return Math.min(12, Math.max(0, n));
   }
 
   function formatMinAge(raw) {
     const n = parseMinAge(raw);
+    if (n >= 12) return '12+';
     return Number.isInteger(n) ? String(n) : String(n);
+  }
+
+  function formatAgeBadge(raw) {
+    const disp = formatMinAge(raw);
+    return disp === '12+' ? '12+' : `${disp} yr${disp === '1' ? '' : 's'}`;
   }
 
   function tripCategory(t) {
@@ -1363,15 +1387,15 @@
   }
 
   function detectLabelsFromData() {
-    let ageCol = 'Kid Min Age';
+    let ageCol = 'Kid Ideal Age';
     let kidName = 'Kid';
     let driveCol = 'Drive Time';
     if (state.trips.length) {
       const keys = Object.keys(state.trips[0]);
-      const foundAge = keys.find(k => /min age$/i.test(k));
+      const foundAge = keys.find(k => /(?:ideal|min)\s+age$/i.test(k));
       if (foundAge) {
         ageCol = foundAge;
-        const m = foundAge.match(/^(.+?)\s+min age$/i);
+        const m = foundAge.match(/^(.+?)\s+(?:ideal|min)\s+age$/i);
         if (m && m[1]) kidName = m[1].trim();
       }
       const foundDrive = keys.find(k => /^drive\b/i.test(k));
@@ -1399,7 +1423,7 @@
     // Spin age dropdown labels
     const sAge = $('sKidAge');
     const ageTexts = [
-      `Any ${kidName} age (up to 12)`,
+      `Any ${kidName} ideal age (incl. 12+)`,
       `${kidName} 0-1 yr`,
       `${kidName} up to 2 yrs`,
       `${kidName} up to 5 yrs`,
@@ -1417,7 +1441,7 @@
     optKid.textContent = kidCat;
 
     // Modal labels
-    $('lblMinAge').textContent = `${ageCol} (0 to 12)`;
+    $('lblMinAge').textContent = ageCol;
     $('lblDrive').textContent = state.labels.driveCol;
   }
 
@@ -1429,7 +1453,7 @@
       `1. A clickable Quick-Add link: ${base}#add=<URL-encoded JSON>`,
       '2. The compact JSON object below it as a fallback:',
       `{"Name":"Trip Name","Priority":"Medium","Activities":"Bike, Camp","Region":"ACT / NSW","Location":"Start to Finish","Duration":"1 night","Duration Bucket":"Day / Overnight","Best Season":"Autumn, Spring","${ageCol}":"2","Cost":"Cheap","Lat":-35.28,"Lng":149.13,"Links":"https://...","Notes":"Factual route info only (distance, trailhead, permits)."}`,
-      `Use Duration Bucket from: "Day / Overnight", "Long Weekend (2-4d)", "1-2 Weeks", "Big Trip (3w+)". Use ${ageCol} as a number from 0 to 12 (max 12).`
+      `Use Duration options: "Day / Overnight", "Long Weekend (2-4d)", "1-2 Weeks", "Big Trip (3w+)". Use ${ageCol} from 0 to 11 or "12+".`
     ].join('\n');
   }
 
@@ -1558,7 +1582,20 @@
       setTimeout(() => map.invalidateSize(), 60);
       return;
     }
-    map = L.map('map', { scrollWheelZoom: false }).setView([-35.5, 148.9], 6);
+    const mapEl = $('map');
+    // Prevent Safari (iOS & macOS) from zooming the whole page when pinching/gesturing on the map
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => {
+      mapEl.addEventListener(ev, e => e.preventDefault(), { passive: false });
+    });
+    mapEl.addEventListener('touchmove', e => {
+      if (e.touches && e.touches.length > 1) e.preventDefault();
+    }, { passive: false });
+
+    map = L.map('map', {
+      scrollWheelZoom: true,
+      touchZoom: true,
+      bounceAtZoomLimits: false
+    }).setView([-35.5, 148.9], 6);
     const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19
@@ -1621,13 +1658,13 @@
       const safeName = esc(t.Name);
       const safeLoc = esc(t.Location || t.Region);
       const safeDur = esc(t.Duration || t['Duration Bucket']);
-      const ageDisp = formatMinAge(t[state.labels.ageCol]);
+      const ageDisp = formatAgeBadge(t[state.labels.ageCol]);
       const driveVal = t[state.labels.driveCol] || '';
       const popupHtml = `
         <div style="min-width:195px;font-family:-apple-system,sans-serif;">
           <div style="font-weight:700;font-size:0.95rem;margin-bottom:4px;">${emoji} ${isShort ? '⭐ ' : ''}${safeName}</div>
           <div style="font-size:0.8rem;color:#555;margin-bottom:6px;">
-            ${safeDur}${driveVal ? ' · 🚗 ' + esc(driveVal) : ''} · ${esc(state.labels.kidName)} ${esc(ageDisp)}+
+            ${safeDur}${driveVal ? ' · 🚗 ' + esc(driveVal) : ''} · ${esc(state.labels.kidName)} ${esc(ageDisp)}
           </div>
           <div style="font-size:0.8rem;color:#666;margin-bottom:8px;">${safeLoc}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -1681,7 +1718,7 @@
     const cat = tripCategory(t);
     const meta = CAT_META[cat];
     const emoji = tripEmoji(t);
-    const ageDisp = formatMinAge(t[state.labels.ageCol]);
+    const ageDisp = formatAgeBadge(t[state.labels.ageCol]);
     const driveVal = t[state.labels.driveCol] || '';
     const isShort = String(t.Shortlist || '').toLowerCase() === 'yes';
     const links = parseLinks(t.Links);
@@ -1704,7 +1741,7 @@
           ${isShort && !isDoneView ? '<span class="badge badge-both">⭐ Shortlist</span>' : ''}
           ${t.Priority === 'High' && t.Status !== 'Done' ? '<span class="badge badge-high">High priority</span>' : ''}
           ${(t.Activities || '').split(',').map(a => a.trim()).filter(Boolean).map(a => `<span class="badge">${esc(a)}</span>`).join('')}
-          <span class="badge">👶 ${esc(state.labels.kidName)} ${esc(ageDisp)}+</span>
+          <span class="badge">👶 ${esc(state.labels.kidName)} ${esc(ageDisp)}</span>
         </div>
         <div class="trip-meta">
           ${t.Location ? `<span>📍 ${esc(t.Location)}</span>` : (t.Region ? `<span>📍 ${esc(t.Region)}</span>` : '')}
@@ -1738,7 +1775,7 @@
       { key: 'now', label: `⭐ Ready Now (${kid} 0–2 yrs)`, items: [] },
       { key: 'pre', label: `🌱 Preschool (${kid} 3–5 yrs)`, items: [] },
       { key: 'pri', label: `🎒 Primary (${kid} 6–9 yrs)`, items: [] },
-      { key: 'big', label: `🏔️ Big Kid (${kid} 10–12 yrs)`, items: [] }
+      { key: 'big', label: `🏔️ Big Kid (${kid} 10–12+)`, items: [] }
     ];
 
     list.forEach(t => {
@@ -1792,7 +1829,7 @@
                       ${t.Duration ? `<span>⏱ ${esc(t.Duration)}</span>` : ''}
                       ${driveVal ? `<span>🚗 ${esc(driveVal)}</span>` : ''}
                       ${t['Best Season'] ? `<span>🌤 ${esc(t['Best Season'])}</span>` : ''}
-                      <span>👶 ${esc(kid)} ${esc(formatMinAge(t[state.labels.ageCol]))}+</span>
+                      <span>👶 ${esc(kid)} ${esc(formatAgeBadge(t[state.labels.ageCol]))}</span>
                     </div>
                   </div>
                   <div class="tl-actions">
@@ -1822,8 +1859,8 @@
 
   function renderExplore() {
     const maxAge = parseInt($('ageSlider').value, 10);
-    const ageText = maxAge >= 12 ? 'All trips (up to 12)' : (maxAge === 0 ? 'Baby (0 yrs)' : `${maxAge} yr${maxAge === 1 ? '' : 's'}`);
-    $('ageLabel').textContent = `👶 ${state.labels.kidName} Age: ${ageText}`;
+    const ageText = maxAge >= 12 ? 'All (incl. 12+)' : (maxAge === 0 ? 'Baby (0 yrs)' : `up to ${maxAge} yr${maxAge === 1 ? '' : 's'}`);
+    $('ageLabel').textContent = `👶 ${state.labels.kidName} Ideal Age: ${ageText}`;
     const list = getFilteredTrips();
     $('matchCount').textContent = `${list.length} trip${list.length === 1 ? '' : 's'}`;
     const isTl = state.viewMode === 'timeline';
@@ -1901,7 +1938,7 @@
           ${chosen[state.labels.driveCol] ? `<span>🚗 ${esc(chosen[state.labels.driveCol])}</span>` : ''}
           ${chosen.Duration ? `<span>⏱ ${esc(chosen.Duration)}</span>` : ''}
           ${chosen['Best Season'] ? `<span>🌤 ${esc(chosen['Best Season'])}</span>` : ''}
-          <span>👶 ${esc(state.labels.kidName)} ${esc(formatMinAge(chosen[state.labels.ageCol]))}+</span>
+          <span>👶 ${esc(state.labels.kidName)} ${esc(formatAgeBadge(chosen[state.labels.ageCol]))}</span>
         </div>
         ${chosen.Notes ? `<p style="font-size:0.9rem;margin:0 0 12px;color:#3E4C59;">${esc(chosen.Notes)}</p>` : ''}
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -2009,7 +2046,7 @@
     $('fDurationText').value = data.Duration || '';
     $('fDurationBucket').value = data['Duration Bucket'] || 'Day / Overnight';
     $('fSeasonText').value = data['Best Season'] || '';
-    $('fMinAge').value = data[state.labels.ageCol] !== undefined && data[state.labels.ageCol] !== '' ? formatMinAge(data[state.labels.ageCol]) : '';
+    $('fMinAge').value = formatMinAge(data[state.labels.ageCol]);
     $('fCost').value = data.Cost || '';
     $('fDates').value = data.Dates || '';
     $('fDrive').value = data[state.labels.driveCol] || '';
@@ -2089,7 +2126,8 @@
     mapField('fDurationText', ['Duration', 'duration']);
     mapField('fDurationBucket', ['Duration Bucket', 'durationBucket', 'bucket']);
     mapField('fSeasonText', ['Best Season', 'season']);
-    mapField('fMinAge', [state.labels.ageCol, 'Kid Min Age', 'minAge', 'Min Age']);
+    mapField('fMinAge', [state.labels.ageCol, 'Kid Ideal Age', 'idealAge', 'Kid Min Age', 'minAge', 'Min Age']);
+    $('fMinAge').value = formatMinAge($('fMinAge').value);
     mapField('fCost', ['Cost', 'cost']);
     mapField('fDates', ['Dates', 'dates']);
     mapField('fDrive', [state.labels.driveCol, 'Drive Time', 'drive']);
@@ -2423,8 +2461,7 @@
   $('tripForm').addEventListener('submit', async e => {
     e.preventDefault();
     const id = $('fTripId').value.trim();
-    const rawAge = $('fMinAge').value.trim();
-    const clampedAge = rawAge === '' ? '12' : formatMinAge(rawAge);
+    const clampedAge = formatMinAge($('fMinAge').value);
     const payload = {
       Name: $('fName').value.trim(),
       Status: $('fTripStatus').value,
