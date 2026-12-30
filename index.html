@@ -401,6 +401,24 @@
       margin-right: 4px;
       vertical-align: middle;
     }
+    .map-selected-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--forest);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 11px 13px;
+      margin: -6px 0 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 12px;
+    }
+    .map-sel-main { flex: 1; min-width: 210px; }
+    .map-sel-title { font-weight: 700; font-size: 0.98rem; color: var(--ink); }
+    .map-sel-sub { font-size: 0.81rem; color: var(--muted); margin-top: 2px; }
+    .map-sel-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 
     /* Cards */
     .cards-grid {
@@ -840,6 +858,7 @@
 
     <div id="mapWrap">
       <div id="map"></div>
+      <div id="mapSelectedCard" class="map-selected-card hidden"></div>
       <div class="map-legend">
         <span><span class="legend-dot" style="background:#15803D"></span>🚲 Bike</span>
         <span><span class="legend-dot" style="background:#D95F18"></span>🥾 Hike</span>
@@ -2035,6 +2054,7 @@
     allRoutesLayer = L.layerGroup().addTo(map);
     highlightRouteLayer = L.layerGroup().addTo(map);
     markersLayer = L.layerGroup().addTo(map);
+    map.on('click', () => clearMapHighlight());
   }
 
   function parseRouteSegments(routeStr) {
@@ -2173,6 +2193,50 @@
     if (highlightRouteLayer) {
       highlightRouteLayer.clearLayers();
     }
+    const card = $('mapSelectedCard');
+    if (card) {
+      card.classList.add('hidden');
+      card.innerHTML = '';
+    }
+  }
+
+  function showMapSelectedCard(t) {
+    const card = $('mapSelectedCard');
+    if (!card || !t) return;
+    const cat = tripCategory(t);
+    const meta = CAT_META[cat];
+    const emoji = tripEmoji(t);
+    const isShort = String(t.Shortlist || '').toLowerCase() === 'yes';
+    const safeName = esc(t.Name);
+    const safeLoc = esc(t.Location || t.Region);
+    const safeDur = esc(t.Duration || t['Duration Bucket']);
+    const ageDisp = formatAgeBadge(t[state.labels.ageCol]);
+    const driveVal = t[state.labels.driveCol] || '';
+    const pLinks = parseLinks(t.Links);
+    const pGuide = pLinks.find(u => !u.includes('docs.google.com')) || pLinks[0] || '';
+    const pBrief = pLinks.find(u => u.includes('docs.google.com')) || '';
+    const lat = parseFloat(t.Lat), lng = parseFloat(t.Lng);
+    const hasCoords = !isNaN(lat) && !isNaN(lng);
+    const hasRoute = parseRouteSegments(t.Route).length > 0;
+    card.style.borderLeftColor = meta.color;
+    card.innerHTML = `
+      <div class="map-sel-main">
+        <div class="map-sel-title">${emoji} ${isShort ? '⭐ ' : ''}${safeName}</div>
+        <div class="map-sel-sub">
+          ${safeDur}${t.Surface ? ' · 🛣️ ' + esc(t.Surface) : ''}${driveVal ? ' · 🚗 ' + esc(driveVal) : ''} · ${esc(state.labels.kidName)} ${esc(ageDisp)}${safeLoc ? ' · ' + safeLoc : ''}
+        </div>
+      </div>
+      <div class="map-sel-actions">
+        <button type="button" class="btn btn-primary btn-sm" onclick="window._openTrip('${esc(t.ID)}')">View / Edit</button>
+        ${pGuide ? `<a class="btn btn-outline btn-sm" style="text-decoration:none;padding:5px 8px;" target="_blank" rel="noopener noreferrer" title="Guide" href="${esc(pGuide)}">🔗</a>` : ''}
+        ${pBrief && pBrief !== pGuide ? `<a class="btn btn-soft btn-sm" style="text-decoration:none;padding:5px 8px;" target="_blank" rel="noopener noreferrer" title="Trip Brief" href="${esc(pBrief)}">📄</a>` : ''}
+        ${hasCoords ? `<a class="btn btn-outline btn-sm" style="text-decoration:none;padding:5px 8px;" target="_blank" rel="noopener noreferrer" title="Windy Forecast" href="${esc(windyUrl(lat, lng))}">🌤</a>` : ''}
+        ${hasCoords ? `<a class="btn btn-outline btn-sm" style="text-decoration:none;padding:5px 8px;" target="_blank" rel="noopener noreferrer" title="Directions" href="${esc(mapsDirUrl(lat, lng))}">🚗</a>` : ''}
+        ${hasRoute ? `<button type="button" class="btn btn-soft btn-sm" title="Zoom to route" onclick="window._fitRoute('${esc(t.ID)}')">〰️ Fit</button>` : ''}
+        <button type="button" class="icon-close" style="width:28px;height:28px;font-size:1rem;" title="Close" onclick="window._clearMapSel()">×</button>
+      </div>
+    `;
+    card.classList.remove('hidden');
   }
 
   function highlightTripOnMap(t) {
@@ -2190,15 +2254,17 @@
       });
     }
     const lat = parseFloat(t.Lat), lng = parseFloat(t.Lng);
-    if (isNaN(lat) || isNaN(lng)) return;
-    const emoji = tripEmoji(t);
-    const icon = L.divIcon({
-      className: '',
-      html: `<div class="map-emoji-pin" style="border-color:${meta.color};">${emoji}</div>`,
-      iconSize: [40, 40],
-      iconAnchor: [20, 20]
-    });
-    highlightMarker = L.marker([lat, lng], { icon, zIndexOffset: 1000, interactive: false }).addTo(map);
+    if (!isNaN(lat) && !isNaN(lng)) {
+      const emoji = tripEmoji(t);
+      const icon = L.divIcon({
+        className: '',
+        html: `<div class="map-emoji-pin" style="border-color:${meta.color};">${emoji}</div>`,
+        iconSize: [40, 40],
+        iconAnchor: [20, 20]
+      });
+      highlightMarker = L.marker([lat, lng], { icon, zIndexOffset: 1000, interactive: false }).addTo(map);
+    }
+    showMapSelectedCard(t);
   }
 
   function renderMap(filteredTrips) {
@@ -2215,8 +2281,9 @@
       if (state.showAllRoutes && segs.length && allRoutesLayer) {
         segs.forEach(seg => {
           const line = L.polyline(seg, { color: meta.color, weight: 3, opacity: 0.72, lineCap: 'round', lineJoin: 'round' });
-          line.on('click', () => {
-            if (markersById[t.ID]) markersById[t.ID].openPopup();
+          line.on('click', ev => {
+            L.DomEvent.stopPropagation(ev);
+            highlightTripOnMap(t);
           });
           allRoutesLayer.addLayer(line);
         });
@@ -2225,7 +2292,6 @@
       const lng = parseFloat(t.Lng);
       if (isNaN(lat) || isNaN(lng)) return;
       coords.push([lat, lng]);
-      const emoji = tripEmoji(t);
       const isShort = String(t.Shortlist || '').toLowerCase() === 'yes';
       const m = L.circleMarker([lat, lng], {
         radius: isShort ? 8.5 : 7,
@@ -2235,33 +2301,10 @@
         opacity: 1,
         fillOpacity: t.Status === 'Maybe' ? 0.65 : 0.94
       });
-      const safeName = esc(t.Name);
-      const safeLoc = esc(t.Location || t.Region);
-      const safeDur = esc(t.Duration || t['Duration Bucket']);
-      const ageDisp = formatAgeBadge(t[state.labels.ageCol]);
-      const driveVal = t[state.labels.driveCol] || '';
-      const pLinks = parseLinks(t.Links);
-      const pGuide = pLinks.find(u => !u.includes('docs.google.com')) || pLinks[0] || '';
-      const pBrief = pLinks.find(u => u.includes('docs.google.com')) || '';
-      const popupHtml = `
-        <div style="min-width:195px;font-family:-apple-system,sans-serif;">
-          <div style="font-weight:700;font-size:0.95rem;margin-bottom:4px;">${emoji} ${isShort ? '⭐ ' : ''}${safeName}</div>
-          <div style="font-size:0.8rem;color:#555;margin-bottom:6px;">
-            ${safeDur}${driveVal ? ' · 🚗 ' + esc(driveVal) : ''} · ${esc(state.labels.kidName)} ${esc(ageDisp)}
-          </div>
-          <div style="font-size:0.8rem;color:#666;margin-bottom:8px;">${safeLoc}</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button onclick="window._openTrip('${esc(t.ID)}')" style="background:#1B4332;color:#fff;border:none;border-radius:6px;padding:5px 10px;font-size:0.8rem;font-weight:600;cursor:pointer;">View / Edit</button>
-            ${pGuide ? `<a href="${esc(pGuide)}" target="_blank" rel="noopener noreferrer" title="Guide" style="background:#F1EFEA;color:#1F2933;text-decoration:none;border-radius:6px;padding:5px 8px;font-size:0.8rem;font-weight:600;">🔗</a>` : ''}
-            ${pBrief && pBrief !== pGuide ? `<a href="${esc(pBrief)}" target="_blank" rel="noopener noreferrer" title="Trip Brief" style="background:#D8F3DC;color:#1B4332;text-decoration:none;border-radius:6px;padding:5px 8px;font-size:0.8rem;font-weight:600;">📄</a>` : ''}
-            <a href="${esc(windyUrl(lat, lng))}" target="_blank" rel="noopener noreferrer" title="Windy Forecast" style="background:#F1EFEA;color:#1F2933;text-decoration:none;border-radius:6px;padding:5px 8px;font-size:0.8rem;font-weight:600;">🌤</a>
-            <a href="${esc(mapsDirUrl(lat, lng))}" target="_blank" rel="noopener noreferrer" title="Directions" style="background:#F1EFEA;color:#1F2933;text-decoration:none;border-radius:6px;padding:5px 8px;font-size:0.8rem;font-weight:600;">🚗</a>
-          </div>
-        </div>
-      `;
-      m.bindPopup(popupHtml, { offset: [0, -14] });
-      m.on('popupopen', () => highlightTripOnMap(t));
-      m.on('popupclose', () => clearMapHighlight());
+      m.on('click', ev => {
+        L.DomEvent.stopPropagation(ev);
+        highlightTripOnMap(t);
+      });
       markersLayer.addLayer(m);
       markersById[t.ID] = m;
     });
@@ -2839,11 +2882,21 @@
           map.setView([lat, lng], 9, { animate: true });
         }
         highlightTripOnMap(t);
-        if (markersById[id]) markersById[id].openPopup();
         $('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
       }, 100);
     }
   };
+
+  window._fitRoute = id => {
+    const t = state.trips.find(x => x.ID === id);
+    if (!t || !map) return;
+    const segs = parseRouteSegments(t.Route);
+    if (segs.length) {
+      try { map.fitBounds(segs.flat(), { padding: [45, 45], maxZoom: 12, animate: true }); } catch (_) {}
+    }
+  };
+
+  window._clearMapSel = () => clearMapHighlight();
 
   window._jumpToPack = ptype => {
     state.packType = ptype;
