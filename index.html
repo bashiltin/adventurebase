@@ -1067,8 +1067,8 @@
 
   async function apiGetAll() {
     const sep = state.cfg.url.includes('?') ? '&' : '?';
-    const url = `${state.cfg.url}${sep}key=${encodeURIComponent(state.cfg.key)}`;
-    const res = await fetch(url, { method: 'GET' });
+    const url = `${state.cfg.url}${sep}key=${encodeURIComponent(state.cfg.key)}&_t=${Date.now()}`;
+    const res = await fetch(url, { method: 'GET', cache: 'no-store' });
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || 'Failed to load data');
     return data;
