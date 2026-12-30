@@ -591,6 +591,8 @@
         <button class="pill both-pill" data-source="Both!">★ Both!</button>
         <button class="pill hidden" id="pillP1" data-source=""></button>
         <button class="pill hidden" id="pillP2" data-source=""></button>
+        <button class="pill" id="btnShortlistFilter">⭐ Shortlist</button>
+        <button class="pill" id="btnDriveFilter">🚗 &lt; 3 hrs</button>
         <span style="flex:1;"></span>
         <button class="pill" id="btnToggleMap">Hide Map</button>
       </div>
@@ -778,6 +780,8 @@
       <button class="icon-close" data-close="tripModalBackdrop">×</button>
     </div>
 
+    <div id="tripQuickTools" class="hidden" style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--border);"></div>
+
     <div class="ai-box" id="aiImportBox">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
         <strong style="font-size:0.88rem;color:var(--forest);">✨ Quick-add from Perplexity / Claude / ChatGPT</strong>
@@ -881,6 +885,19 @@
       </div>
       <div class="field-row">
         <div class="field">
+          <label id="lblDrive">Drive Time</label>
+          <input id="fDrive" placeholder="e.g. 45 min, 2.5 hrs, or Fly" />
+        </div>
+        <div class="field">
+          <label>Shortlist</label>
+          <select id="fShortlist">
+            <option value="">No</option>
+            <option value="Yes">⭐ Yes (Shortlist)</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
           <label>Latitude (for map pin)</label>
           <input id="fLat" placeholder="-33.868" />
         </div>
@@ -890,7 +907,7 @@
         </div>
       </div>
       <div class="field">
-        <label>Links (trail guide / info URL)</label>
+        <label>Links (trail guide / trip brief URLs, separate multiple with |)</label>
         <input id="fLinks" placeholder="https://..." />
       </div>
       <div class="field">
@@ -975,9 +992,12 @@
       ageCol: 'Kid Min Age',
       withKidCol: 'With Kid',
       kidCat: 'kid',
+      driveCol: 'Drive Time',
       people: []
     },
     sourceFilter: 'All',
+    shortlistOnly: false,
+    nearOnly: false,
     packType: 'bikepacking',
     packTicks: loadJson(STORAGE_PACK_TICKS, {}),
     mapVisible: true,
@@ -1059,6 +1079,41 @@
     return isNaN(n) ? 0 : n;
   }
 
+  function parseDriveHours(raw) {
+    const s = String(raw || '').trim().toLowerCase();
+    if (!s || s.includes('fly')) return 999;
+    const m = s.match(/(\d+(?:\.\d+)?)\s*(min|m\b|hr|hrs|h\b)/);
+    if (!m) return 999;
+    const n = parseFloat(m[1]);
+    return m[2].startsWith('m') ? n / 60 : n;
+  }
+
+  function parseLinks(raw) {
+    return String(raw || '')
+      .split('|')
+      .map(x => safeHref(x))
+      .filter(Boolean);
+  }
+
+  function linkLabel(url) {
+    try {
+      const u = new URL(url);
+      if (u.hostname.includes('docs.google.com')) return '📄 Trip Brief';
+      if (u.hostname.includes('maps.app.goo.gl') || u.hostname.includes('google.com') && u.pathname.includes('/maps')) return '📍 Map Link';
+      return '🔗 Guide';
+    } catch (_) {
+      return '🔗 Guide';
+    }
+  }
+
+  function windyUrl(lat, lng) {
+    return `https://www.windy.com/${encodeURIComponent(lat)}/${encodeURIComponent(lng)}?${encodeURIComponent(lat)},${encodeURIComponent(lng)},11`;
+  }
+
+  function mapsDirUrl(lat, lng) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(lat + ',' + lng)}`;
+  }
+
   function appBaseUrl() {
     return window.location.origin + window.location.pathname;
   }
@@ -1066,6 +1121,7 @@
   function detectLabelsFromData() {
     let ageCol = 'Kid Min Age';
     let kidName = 'Kid';
+    let driveCol = 'Drive Time';
     if (state.trips.length) {
       const keys = Object.keys(state.trips[0]);
       const foundAge = keys.find(k => /min age$/i.test(k));
@@ -1074,6 +1130,8 @@
         const m = foundAge.match(/^(.+?)\s+min age$/i);
         if (m && m[1]) kidName = m[1].trim();
       }
+      const foundDrive = keys.find(k => /^drive\b/i.test(k));
+      if (foundDrive) driveCol = foundDrive;
     }
     let withKidCol = 'With ' + kidName;
     if (state.packing.length) {
@@ -1092,6 +1150,7 @@
       ageCol,
       withKidCol,
       kidCat: kidName.toLowerCase(),
+      driveCol,
       people
     };
     applyFamilyLabels();
@@ -1140,6 +1199,7 @@
 
     // Modal labels & Source select
     $('lblMinAge').textContent = `${ageCol} (years or Adults)`;
+    $('lblDrive').textContent = state.labels.driveCol;
     const fSrc = $('fSource');
     const currentVal = fSrc.value;
     const opts = [];
@@ -1332,14 +1392,19 @@
       const safeLoc = esc(t.Location || t.Region);
       const safeDur = esc(t.Duration || t['Duration Bucket']);
       const ageVal = t[state.labels.ageCol] || '';
+      const driveVal = t[state.labels.driveCol] || '';
       const popupHtml = `
-        <div style="min-width:190px;font-family:-apple-system,sans-serif;">
-          <div style="font-weight:700;font-size:0.95rem;margin-bottom:4px;">${safeName}</div>
+        <div style="min-width:195px;font-family:-apple-system,sans-serif;">
+          <div style="font-weight:700;font-size:0.95rem;margin-bottom:4px;">${t.Shortlist === 'Yes' ? '⭐ ' : ''}${safeName}</div>
           <div style="font-size:0.8rem;color:#555;margin-bottom:6px;">
-            ${t.Source === 'Both!' ? '★ Both! · ' : esc(t.Source) + ' · '}${safeDur}${ageVal ? ' · ' + esc(state.labels.kidName) + ' ' + esc(ageVal) + '+' : ''}
+            ${t.Source === 'Both!' ? '★ Both! · ' : esc(t.Source) + ' · '}${safeDur}${driveVal ? ' · 🚗 ' + esc(driveVal) : ''}${ageVal ? ' · ' + esc(state.labels.kidName) + ' ' + esc(ageVal) + '+' : ''}
           </div>
           <div style="font-size:0.8rem;color:#666;margin-bottom:8px;">${safeLoc}</div>
-          <button onclick="window._openTrip('${esc(t.ID)}')" style="background:#1B4332;color:#fff;border:none;border-radius:6px;padding:5px 10px;font-size:0.8rem;font-weight:600;cursor:pointer;">View / Edit</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button onclick="window._openTrip('${esc(t.ID)}')" style="background:#1B4332;color:#fff;border:none;border-radius:6px;padding:5px 10px;font-size:0.8rem;font-weight:600;cursor:pointer;">View / Edit</button>
+            <a href="${esc(windyUrl(lat, lng))}" target="_blank" rel="noopener noreferrer" style="background:#F1EFEA;color:#1F2933;text-decoration:none;border-radius:6px;padding:5px 8px;font-size:0.8rem;font-weight:600;">🌤</a>
+            <a href="${esc(mapsDirUrl(lat, lng))}" target="_blank" rel="noopener noreferrer" style="background:#F1EFEA;color:#1F2933;text-decoration:none;border-radius:6px;padding:5px 8px;font-size:0.8rem;font-weight:600;">🚗</a>
+          </div>
         </div>
       `;
       m.bindPopup(popupHtml);
@@ -1364,6 +1429,8 @@
     return state.trips.filter(t => {
       if (status !== 'All' && t.Status !== status) return false;
       if (state.sourceFilter !== 'All' && t.Source !== state.sourceFilter) return false;
+      if (state.shortlistOnly && String(t.Shortlist || '').toLowerCase() !== 'yes') return false;
+      if (state.nearOnly && parseDriveHours(t[state.labels.driveCol]) > 3) return false;
       if (maxAge < 999) {
         const minAge = parseMinAge(t[state.labels.ageCol]);
         if (minAge > maxAge) return false;
@@ -1387,24 +1454,34 @@
     const sourceClass = t.Source === 'Both!' ? 'badge-both' : (t.Source === p1 ? 'badge-p1' : 'badge-p2');
     const sourceTxt = t.Source === 'Both!' ? '★ Both!' : t.Source;
     const ageVal = t[state.labels.ageCol] || '';
-    const firstLink = safeHref((t.Links || '').split('|')[0]);
+    const driveVal = t[state.labels.driveCol] || '';
+    const isShort = String(t.Shortlist || '').toLowerCase() === 'yes';
+    const links = parseLinks(t.Links);
+    const briefLink = links.find(u => u.includes('docs.google.com')) || '';
+    const guideLink = links.find(u => !u.includes('docs.google.com')) || '';
     const albumHref = safeHref(t['Photo Album URL']);
-    const hasCoords = !isNaN(parseFloat(t.Lat)) && !isNaN(parseFloat(t.Lng));
+    const lat = parseFloat(t.Lat), lng = parseFloat(t.Lng);
+    const hasCoords = !isNaN(lat) && !isNaN(lng);
     const canMeToo = t.Status !== 'Done' && t.Source !== 'Both!';
     return `
       <article class="trip-card ${t.Source === 'Both!' ? 'is-both' : ''} ${t.Status === 'Done' ? 'is-done' : ''}">
         <div class="trip-head">
           <h3 class="trip-title" onclick="window._openTrip('${esc(t.ID)}')">${esc(t.Name)}</h3>
-          <span class="badge ${sourceClass}">${esc(sourceTxt)}</span>
+          <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+            ${!isDoneView ? `<button class="btn btn-outline btn-sm" style="padding:2px 7px;line-height:1.2;" title="Toggle Shortlist" onclick="window._toggleShortlist('${esc(t.ID)}')">${isShort ? '⭐' : '☆'}</button>` : ''}
+            <span class="badge ${sourceClass}">${esc(sourceTxt)}</span>
+          </div>
         </div>
         <div class="badges">
           ${t.Status === 'Done' ? '<span class="badge badge-done">✓ Done</span>' : ''}
+          ${isShort && !isDoneView ? '<span class="badge badge-both">⭐ Shortlist</span>' : ''}
           ${t.Priority === 'High' && t.Status !== 'Done' ? '<span class="badge badge-high">High priority</span>' : ''}
           ${(t.Activities || '').split(',').map(a => a.trim()).filter(Boolean).map(a => `<span class="badge">${esc(a)}</span>`).join('')}
           ${ageVal ? `<span class="badge">👶 ${esc(ageVal)}${ageVal === 'Adults' ? '' : '+'}</span>` : ''}
         </div>
         <div class="trip-meta">
           ${t.Location ? `<span>📍 ${esc(t.Location)}</span>` : (t.Region ? `<span>📍 ${esc(t.Region)}</span>` : '')}
+          ${driveVal ? `<span>🚗 ${esc(driveVal)}</span>` : ''}
           ${t.Duration ? `<span>⏱ ${esc(t.Duration)}</span>` : ''}
           ${t['Best Season'] ? `<span>🌤 ${esc(t['Best Season'])}</span>` : ''}
           ${t.Dates ? `<span>📅 ${esc(t.Dates)}</span>` : ''}
@@ -1415,7 +1492,8 @@
           <button class="btn btn-outline btn-sm" onclick="window._openTrip('${esc(t.ID)}')">Edit / Details</button>
           ${canMeToo ? `<button class="btn btn-gold btn-sm" onclick="window._markBoth('${esc(t.ID)}')">★ Me too!</button>` : ''}
           ${albumHref ? `<a class="btn btn-terra btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(albumHref)}">📸 Apple Photos</a>` : (isDoneView ? `<button class="btn btn-soft btn-sm" onclick="window._openTrip('${esc(t.ID)}')">+ Add Album</button>` : '')}
-          ${firstLink ? `<a class="btn btn-outline btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(firstLink)}">🔗 Guide</a>` : ''}
+          ${briefLink ? `<a class="btn btn-soft btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(briefLink)}">📄 Brief</a>` : ''}
+          ${guideLink ? `<a class="btn btn-outline btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(guideLink)}">🔗 Guide</a>` : ''}
           ${hasCoords && !isDoneView ? `<button class="btn btn-outline btn-sm" onclick="window._focusMap('${esc(t.ID)}')">Map</button>` : ''}
         </div>
       </article>
@@ -1485,11 +1563,14 @@
       const act = (chosen.Activities || '').toLowerCase();
       $('wheelEmoji').textContent = act.includes('ski') ? '🎿' : act.includes('bike') ? '🚲' : act.includes('bushwalk') ? '🥾' : '⛺';
       const ptype = act.includes('ski') ? 'ski touring' : act.includes('bike') ? 'bikepacking' : act.includes('bushwalk') ? 'bushwalking' : 'family';
+      const cLat = parseFloat(chosen.Lat), cLng = parseFloat(chosen.Lng);
+      const cHasCoords = !isNaN(cLat) && !isNaN(cLng);
       $('spinResult').innerHTML = `
         <div style="font-size:0.78rem;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:0.05em;">Your Next Adventure</div>
         <h3 style="margin:4px 0 6px;color:var(--forest);font-size:1.25rem;">${esc(chosen.Name)}</h3>
         <div class="trip-meta" style="margin-bottom:8px;">
           ${chosen.Location ? `<span>📍 ${esc(chosen.Location)}</span>` : ''}
+          ${chosen[state.labels.driveCol] ? `<span>🚗 ${esc(chosen[state.labels.driveCol])}</span>` : ''}
           ${chosen.Duration ? `<span>⏱ ${esc(chosen.Duration)}</span>` : ''}
           ${chosen['Best Season'] ? `<span>🌤 ${esc(chosen['Best Season'])}</span>` : ''}
           ${chosen[state.labels.ageCol] ? `<span>👶 ${esc(chosen[state.labels.ageCol])}+</span>` : ''}
@@ -1497,6 +1578,8 @@
         ${chosen.Notes ? `<p style="font-size:0.9rem;margin:0 0 12px;color:#3E4C59;">${esc(chosen.Notes)}</p>` : ''}
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button class="btn btn-primary btn-sm" onclick="window._jumpToPack('${ptype}')">🎒 Build Packing List</button>
+          ${cHasCoords ? `<a class="btn btn-outline btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(windyUrl(cLat, cLng))}">🌤 Forecast</a>` : ''}
+          ${cHasCoords ? `<a class="btn btn-outline btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(mapsDirUrl(cLat, cLng))}">🚗 Directions</a>` : ''}
           <button class="btn btn-outline btn-sm" onclick="window._openTrip('${esc(chosen.ID)}')">Details / Edit</button>
           <button class="btn btn-soft btn-sm" onclick="window._focusMap('${esc(chosen.ID)}')">See on Map</button>
         </div>
@@ -1602,11 +1685,36 @@
     $('fMinAge').value = data[state.labels.ageCol] || '';
     $('fCost').value = data.Cost || '';
     $('fDates').value = data.Dates || '';
+    $('fDrive').value = data[state.labels.driveCol] || '';
+    $('fShortlist').value = String(data.Shortlist || '').toLowerCase() === 'yes' ? 'Yes' : '';
     $('fLat').value = data.Lat || '';
     $('fLng').value = data.Lng || '';
     $('fLinks').value = data.Links || '';
     $('fPhotoAlbum').value = data['Photo Album URL'] || '';
     $('fNotes').value = data.Notes || '';
+
+    // Populate quick field-tools bar (Weather, Directions, Apple Photos, Guides/Briefs)
+    const qt = $('tripQuickTools');
+    const btns = [];
+    const mLat = parseFloat(data.Lat), mLng = parseFloat(data.Lng);
+    if (!isNaN(mLat) && !isNaN(mLng)) {
+      btns.push(`<a class="btn btn-soft btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(windyUrl(mLat, mLng))}">🌤 Windy Forecast</a>`);
+      btns.push(`<a class="btn btn-soft btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(mapsDirUrl(mLat, mLng))}">🚗 Directions</a>`);
+    }
+    const mAlbum = safeHref(data['Photo Album URL']);
+    if (mAlbum) {
+      btns.push(`<a class="btn btn-terra btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(mAlbum)}">📸 Apple Photos</a>`);
+    }
+    parseLinks(data.Links).forEach(u => {
+      btns.push(`<a class="btn btn-outline btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(u)}">${linkLabel(u)}</a>`);
+    });
+    if (isEdit && btns.length) {
+      qt.innerHTML = btns.join('');
+      qt.classList.remove('hidden');
+    } else {
+      qt.innerHTML = '';
+      qt.classList.add('hidden');
+    }
     $('tripModalBackdrop').classList.remove('hidden');
   }
 
@@ -1655,6 +1763,8 @@
     mapField('fMinAge', [state.labels.ageCol, 'Kid Min Age', 'minAge', 'Min Age']);
     mapField('fCost', ['Cost', 'cost']);
     mapField('fDates', ['Dates', 'dates']);
+    mapField('fDrive', [state.labels.driveCol, 'Drive Time', 'drive']);
+    mapField('fShortlist', ['Shortlist', 'shortlist']);
     mapField('fLat', ['Lat', 'lat', 'latitude']);
     mapField('fLng', ['Lng', 'lng', 'longitude']);
     mapField('fLinks', ['Links', 'links', 'url']);
@@ -1677,6 +1787,24 @@
   window._openTrip = id => {
     const t = state.trips.find(x => x.ID === id);
     if (t) openTripModal(t);
+  };
+
+  window._toggleShortlist = async id => {
+    const t = state.trips.find(x => x.ID === id);
+    if (!t) return;
+    const prev = t.Shortlist || '';
+    const next = prev.toLowerCase() === 'yes' ? '' : 'Yes';
+    t.Shortlist = next;
+    renderAll();
+    try {
+      await apiPost({ action: 'updateTrip', id, updates: { Shortlist: next } });
+      saveJson(STORAGE_CACHE, { trips: state.trips, packing: state.packing, ts: Date.now() });
+      toast(next === 'Yes' ? `⭐ Added "${t.Name}" to Shortlist` : `Removed "${t.Name}" from Shortlist`);
+    } catch (err) {
+      t.Shortlist = prev;
+      renderAll();
+      toast('Error saving: ' + err.message);
+    }
   };
 
   window._markBoth = async id => {
@@ -1848,6 +1976,19 @@
     });
   });
 
+  $('btnShortlistFilter').addEventListener('click', () => {
+    state.shortlistOnly = !state.shortlistOnly;
+    $('btnShortlistFilter').classList.toggle('active', state.shortlistOnly);
+    $('btnShortlistFilter').classList.toggle('both-pill', state.shortlistOnly);
+    renderExplore();
+  });
+
+  $('btnDriveFilter').addEventListener('click', () => {
+    state.nearOnly = !state.nearOnly;
+    $('btnDriveFilter').classList.toggle('active', state.nearOnly);
+    renderExplore();
+  });
+
   $('btnToggleMap').addEventListener('click', () => {
     state.mapVisible = !state.mapVisible;
     $('mapWrap').classList.toggle('hidden', !state.mapVisible);
@@ -1928,6 +2069,8 @@
       [state.labels.ageCol]: $('fMinAge').value.trim(),
       Cost: $('fCost').value.trim(),
       Dates: $('fDates').value.trim(),
+      [state.labels.driveCol]: $('fDrive').value.trim(),
+      Shortlist: $('fShortlist').value,
       Lat: $('fLat').value.trim(),
       Lng: $('fLng').value.trim(),
       Links: $('fLinks').value.trim(),
