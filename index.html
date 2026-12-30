@@ -318,8 +318,8 @@
       color: var(--ink);
     }
     .badge-both { background: var(--gold-soft); color: #8A5B0B; }
-    .badge-isaac { background: #E3F2FD; color: #1565C0; }
-    .badge-petra { background: #FCE4EC; color: #AD1457; }
+    .badge-p1 { background: #E3F2FD; color: #1565C0; }
+    .badge-p2 { background: #FCE4EC; color: #AD1457; }
     .badge-done { background: var(--terra-soft); color: #9A3412; }
     .badge-high { background: var(--forest-light); color: var(--forest); }
     .trip-meta {
@@ -582,15 +582,15 @@
   <section id="tabExplore">
     <div class="panel">
       <div class="age-bar">
-        <div class="age-label" id="ageLabel">👶 Andie Age: All trips</div>
+        <div class="age-label" id="ageLabel">👶 Kid Age: All trips</div>
         <input id="ageSlider" class="age-slider" type="range" min="0" max="10" step="1" value="10" />
         <span style="font-size:0.8rem;color:var(--muted);" id="matchCount">0 trips</span>
       </div>
       <div class="pill-row" id="sourcePills">
         <button class="pill active" data-source="All">All</button>
         <button class="pill both-pill" data-source="Both!">★ Both!</button>
-        <button class="pill" data-source="Isaac">Isaac</button>
-        <button class="pill" data-source="Petra">Petra</button>
+        <button class="pill hidden" id="pillP1" data-source=""></button>
+        <button class="pill hidden" id="pillP2" data-source=""></button>
         <span style="flex:1;"></span>
         <button class="pill" id="btnToggleMap">Hide Map</button>
       </div>
@@ -664,16 +664,16 @@
           <option value="Winter">Winter</option>
           <option value="Spring">Spring</option>
         </select>
-        <select id="sAndie">
-          <option value="99">Any Andie age</option>
-          <option value="1">Andie 0-1 yr</option>
-          <option value="2" selected>Andie up to 2 yrs</option>
-          <option value="5">Andie up to 5 yrs</option>
-          <option value="10">Andie up to 10 yrs</option>
+        <select id="sKidAge">
+          <option value="99">Any kid age</option>
+          <option value="1">0-1 yr</option>
+          <option value="2" selected>Up to 2 yrs</option>
+          <option value="5">Up to 5 yrs</option>
+          <option value="10">Up to 10 yrs</option>
           <option value="100">Include Adults-only</option>
         </select>
         <select id="sSource">
-          <option value="All">Isaac or Petra</option>
+          <option value="All">Anyone</option>
           <option value="Both!">★ Both! only</option>
         </select>
       </div>
@@ -697,8 +697,8 @@
         </div>
         <div style="display:flex;gap:8px;align-items:center;">
           <label class="switch-label">
-            <input type="checkbox" id="packWithAndie" />
-            👶 With Andie
+            <input type="checkbox" id="packWithKid" />
+            <span id="packWithKidLabel">👶 With Kid</span>
           </label>
           <button class="btn btn-outline btn-sm" id="btnResetPack">Reset</button>
         </div>
@@ -729,7 +729,7 @@
             <option value="navigation">navigation</option>
             <option value="personal">personal</option>
             <option value="extras" selected>extras</option>
-            <option value="andie">andie</option>
+            <option value="kid" id="optKidCat">kid</option>
           </select>
         </div>
       </div>
@@ -793,7 +793,7 @@
       <input type="hidden" id="fTripId" />
       <div class="field">
         <label>Trip Name *</label>
-        <input id="fName" required placeholder="e.g. Tumbarumba to Rosewood Rail Trail" />
+        <input id="fName" required placeholder="e.g. Coastal Rail Trail" />
       </div>
       <div class="field-row">
         <div class="field">
@@ -807,8 +807,6 @@
         <div class="field">
           <label>Whose Idea?</label>
           <select id="fSource">
-            <option value="Petra">Petra</option>
-            <option value="Isaac">Isaac</option>
             <option value="Both!">Both!</option>
           </select>
         </div>
@@ -843,7 +841,7 @@
         </div>
         <div class="field">
           <label>Location / Route</label>
-          <input id="fLocation" placeholder="e.g. Bright to Beechworth, VIC" />
+          <input id="fLocation" placeholder="e.g. Town A to Town B" />
         </div>
       </div>
       <div class="field-row">
@@ -867,8 +865,8 @@
           <input id="fSeasonText" placeholder="Autumn, Spring" />
         </div>
         <div class="field">
-          <label>Andie Min Age (years or Adults)</label>
-          <input id="fAndieAge" placeholder="e.g. 1, 2, 5, or Adults" />
+          <label id="lblMinAge">Kid Min Age (years or Adults)</label>
+          <input id="fMinAge" placeholder="e.g. 1, 2, 5, or Adults" />
         </div>
       </div>
       <div class="field-row">
@@ -884,11 +882,11 @@
       <div class="field-row">
         <div class="field">
           <label>Latitude (for map pin)</label>
-          <input id="fLat" placeholder="-35.280" />
+          <input id="fLat" placeholder="-33.868" />
         </div>
         <div class="field">
           <label>Longitude (for map pin)</label>
-          <input id="fLng" placeholder="149.130" />
+          <input id="fLng" placeholder="151.209" />
         </div>
       </div>
       <div class="field">
@@ -931,13 +929,13 @@
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
       <button class="btn btn-primary btn-sm" id="btnSaveSettings">Save &amp; Sync</button>
-      <button class="btn btn-gold btn-sm" id="btnCopyPetraSetup">Copy 1-Tap Setup Link for Petra</button>
+      <button class="btn btn-gold btn-sm" id="btnCopyShareSetup">Copy 1-Tap Setup Link</button>
       <button class="btn btn-soft btn-sm" id="btnCopyAiPromptSettings">Copy AI Agent Prompt</button>
     </div>
     <div class="ai-box">
-      <strong style="font-size:0.86rem;color:var(--forest);">How Petra's AI agents add trips</strong>
+      <strong style="font-size:0.86rem;color:var(--forest);">How AI agents add trips</strong>
       <p style="font-size:0.82rem;color:var(--muted);margin:6px 0 0;">
-        Paste the copied AI prompt into Perplexity, Claude, or ChatGPT. Whenever Petra researches a trip and says "format for Adventurebase", the AI outputs a clickable <code>#add=</code> link (which stays client-side and never hits server logs) plus a backup JSON snippet. Tapping the link opens this app pre-filled, ready for 1-tap Save.
+        Paste the copied AI prompt into Perplexity, Claude, or ChatGPT. When researching a trip and asking to "format for Adventurebase", the AI outputs a clickable <code>#add=</code> link (client-side only, never hits server logs) plus a backup JSON snippet. Tapping the link opens this app pre-filled, ready for 1-tap Save.
       </p>
     </div>
     <button class="btn btn-outline btn-sm" id="btnLockApp" style="color:var(--danger);">Lock &amp; Clear Device Credentials</button>
@@ -952,7 +950,7 @@
   const STORAGE_CFG = 'adventurebase_cfg_v1';
   const STORAGE_CACHE = 'adventurebase_cache_v1';
   const STORAGE_PACK_TICKS = 'adventurebase_pack_ticks_v1';
-  const STORAGE_PACK_ANDIE = 'adventurebase_pack_andie_v1';
+  const STORAGE_PACK_KID = 'adventurebase_pack_kid_v1';
 
   const AGE_STEPS = [
     { val: 0, label: 'Baby (0 yrs)' },
@@ -972,6 +970,13 @@
     cfg: loadJson(STORAGE_CFG, { url: '', key: '' }),
     trips: [],
     packing: [],
+    labels: {
+      kidName: 'Kid',
+      ageCol: 'Kid Min Age',
+      withKidCol: 'With Kid',
+      kidCat: 'kid',
+      people: []
+    },
     sourceFilter: 'All',
     packType: 'bikepacking',
     packTicks: loadJson(STORAGE_PACK_TICKS, {}),
@@ -1058,14 +1063,104 @@
     return window.location.origin + window.location.pathname;
   }
 
+  function detectLabelsFromData() {
+    let ageCol = 'Kid Min Age';
+    let kidName = 'Kid';
+    if (state.trips.length) {
+      const keys = Object.keys(state.trips[0]);
+      const foundAge = keys.find(k => /min age$/i.test(k));
+      if (foundAge) {
+        ageCol = foundAge;
+        const m = foundAge.match(/^(.+?)\s+min age$/i);
+        if (m && m[1]) kidName = m[1].trim();
+      }
+    }
+    let withKidCol = 'With ' + kidName;
+    if (state.packing.length) {
+      const pkeys = Object.keys(state.packing[0]);
+      const foundWith = pkeys.find(k => /^with\s+/i.test(k));
+      if (foundWith) withKidCol = foundWith;
+    }
+    const peopleSet = new Set();
+    state.trips.forEach(t => {
+      const s = String(t.Source || '').trim();
+      if (s && s !== 'Both!') peopleSet.add(s);
+    });
+    const people = Array.from(peopleSet).sort((a, b) => a.localeCompare(b));
+    state.labels = {
+      kidName,
+      ageCol,
+      withKidCol,
+      kidCat: kidName.toLowerCase(),
+      people
+    };
+    applyFamilyLabels();
+  }
+
+  function applyFamilyLabels() {
+    const { kidName, ageCol, kidCat, people } = state.labels;
+    const p1 = people[0] || '';
+    const p2 = people[1] || '';
+
+    const setPill = (id, name) => {
+      const el = $(id);
+      if (name) {
+        el.textContent = name;
+        el.dataset.source = name;
+        el.classList.remove('hidden');
+      } else {
+        el.classList.add('hidden');
+      }
+    };
+    setPill('pillP1', p1);
+    setPill('pillP2', p2);
+
+    // Spin age dropdown labels
+    const sAge = $('sKidAge');
+    const ageTexts = [
+      `Any ${kidName} age`,
+      `${kidName} 0-1 yr`,
+      `${kidName} up to 2 yrs`,
+      `${kidName} up to 5 yrs`,
+      `${kidName} up to 10 yrs`,
+      'Include Adults-only'
+    ];
+    Array.from(sAge.options).forEach((opt, i) => {
+      if (ageTexts[i]) opt.textContent = ageTexts[i];
+    });
+    if (people.length >= 2) {
+      $('sSource').options[0].textContent = `${p1} or ${p2}`;
+    }
+
+    // Pack tab kid toggle + category
+    $('packWithKidLabel').textContent = `👶 With ${kidName}`;
+    const optKid = $('optKidCat');
+    optKid.value = kidCat;
+    optKid.textContent = kidCat;
+
+    // Modal labels & Source select
+    $('lblMinAge').textContent = `${ageCol} (years or Adults)`;
+    const fSrc = $('fSource');
+    const currentVal = fSrc.value;
+    const opts = [];
+    if (p2) opts.push(p2);
+    if (p1) opts.push(p1);
+    people.slice(2).forEach(p => opts.push(p));
+    opts.push('Both!');
+    fSrc.innerHTML = opts.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+    if (currentVal && opts.includes(currentVal)) fSrc.value = currentVal;
+  }
+
   function buildAiPrompt() {
     const base = appBaseUrl();
+    const { ageCol, people } = state.labels;
+    const defaultSrc = people[1] || people[0] || 'Both!';
     return [
       'When I ask to add a trip to Adventurebase, reply with BOTH:',
       `1. A clickable Quick-Add link: ${base}#add=<URL-encoded JSON>`,
       '2. The compact JSON object below it as a fallback:',
-      '{"Name":"Trip Name","Source":"Petra","Priority":"Medium","Activities":"Bike, Camp","Region":"ACT / NSW","Location":"Start to Finish","Duration":"1 night","Duration Bucket":"Day / Overnight","Best Season":"Autumn, Spring","Andie Min Age":"2","Cost":"Cheap","Lat":-35.28,"Lng":149.13,"Links":"https://...","Notes":"Key route info, distance, campsites."}',
-      'Use Duration Bucket from: "Day / Overnight", "Long Weekend (2-4d)", "1-2 Weeks", "Big Trip (3w+)". Use Andie Min Age as a number (e.g. 1, 2, 5, 10) or "Adults".'
+      `{"Name":"Trip Name","Source":"${defaultSrc}","Priority":"Medium","Activities":"Bike, Camp","Region":"ACT / NSW","Location":"Start to Finish","Duration":"1 night","Duration Bucket":"Day / Overnight","Best Season":"Autumn, Spring","${ageCol}":"2","Cost":"Cheap","Lat":-35.28,"Lng":149.13,"Links":"https://...","Notes":"Key route info, distance, campsites."}`,
+      `Use Duration Bucket from: "Day / Overnight", "Long Weekend (2-4d)", "1-2 Weeks", "Big Trip (3w+)". Use ${ageCol} as a number (e.g. 1, 2, 5, 10) or "Adults".`
     ].join('\n');
   }
 
@@ -1149,6 +1244,7 @@
     $('btnAddTop').classList.remove('hidden');
     $('btnRefresh').classList.remove('hidden');
     initMap();
+    detectLabelsFromData();
     renderAll();
     if (state.pendingAddPayload) {
       const p = state.pendingAddPayload;
@@ -1235,11 +1331,12 @@
       const safeName = esc(t.Name);
       const safeLoc = esc(t.Location || t.Region);
       const safeDur = esc(t.Duration || t['Duration Bucket']);
+      const ageVal = t[state.labels.ageCol] || '';
       const popupHtml = `
         <div style="min-width:190px;font-family:-apple-system,sans-serif;">
           <div style="font-weight:700;font-size:0.95rem;margin-bottom:4px;">${safeName}</div>
           <div style="font-size:0.8rem;color:#555;margin-bottom:6px;">
-            ${t.Source === 'Both!' ? '★ Both! · ' : esc(t.Source) + ' · '}${safeDur}${t['Andie Min Age'] ? ' · Andie ' + esc(t['Andie Min Age']) + '+' : ''}
+            ${t.Source === 'Both!' ? '★ Both! · ' : esc(t.Source) + ' · '}${safeDur}${ageVal ? ' · ' + esc(state.labels.kidName) + ' ' + esc(ageVal) + '+' : ''}
           </div>
           <div style="font-size:0.8rem;color:#666;margin-bottom:8px;">${safeLoc}</div>
           <button onclick="window._openTrip('${esc(t.ID)}')" style="background:#1B4332;color:#fff;border:none;border-radius:6px;padding:5px 10px;font-size:0.8rem;font-weight:600;cursor:pointer;">View / Edit</button>
@@ -1268,7 +1365,7 @@
       if (status !== 'All' && t.Status !== status) return false;
       if (state.sourceFilter !== 'All' && t.Source !== state.sourceFilter) return false;
       if (maxAge < 999) {
-        const minAge = parseMinAge(t['Andie Min Age']);
+        const minAge = parseMinAge(t[state.labels.ageCol]);
         if (minAge > maxAge) return false;
       }
       if (act !== 'all' && !(t.Activities || '').toLowerCase().includes(act)) return false;
@@ -1286,8 +1383,10 @@
   }
 
   function renderTripCard(t, isDoneView) {
-    const sourceClass = t.Source === 'Both!' ? 'badge-both' : (t.Source === 'Isaac' ? 'badge-isaac' : 'badge-petra');
+    const p1 = state.labels.people[0] || '';
+    const sourceClass = t.Source === 'Both!' ? 'badge-both' : (t.Source === p1 ? 'badge-p1' : 'badge-p2');
     const sourceTxt = t.Source === 'Both!' ? '★ Both!' : t.Source;
+    const ageVal = t[state.labels.ageCol] || '';
     const firstLink = safeHref((t.Links || '').split('|')[0]);
     const albumHref = safeHref(t['Photo Album URL']);
     const hasCoords = !isNaN(parseFloat(t.Lat)) && !isNaN(parseFloat(t.Lng));
@@ -1302,7 +1401,7 @@
           ${t.Status === 'Done' ? '<span class="badge badge-done">✓ Done</span>' : ''}
           ${t.Priority === 'High' && t.Status !== 'Done' ? '<span class="badge badge-high">High priority</span>' : ''}
           ${(t.Activities || '').split(',').map(a => a.trim()).filter(Boolean).map(a => `<span class="badge">${esc(a)}</span>`).join('')}
-          ${t['Andie Min Age'] ? `<span class="badge">👶 ${esc(t['Andie Min Age'])}${t['Andie Min Age'] === 'Adults' ? '' : '+'}</span>` : ''}
+          ${ageVal ? `<span class="badge">👶 ${esc(ageVal)}${ageVal === 'Adults' ? '' : '+'}</span>` : ''}
         </div>
         <div class="trip-meta">
           ${t.Location ? `<span>📍 ${esc(t.Location)}</span>` : (t.Region ? `<span>📍 ${esc(t.Region)}</span>` : '')}
@@ -1325,12 +1424,12 @@
 
   function renderExplore() {
     const step = AGE_STEPS[parseInt($('ageSlider').value, 10)] || AGE_STEPS[AGE_STEPS.length - 1];
-    $('ageLabel').textContent = `👶 Andie Age: ${step.label}`;
+    $('ageLabel').textContent = `👶 ${state.labels.kidName} Age: ${step.label}`;
     const list = getFilteredTrips();
     $('matchCount').textContent = `${list.length} trip${list.length === 1 ? '' : 's'}`;
     $('tripCards').innerHTML = list.length
       ? list.map(t => renderTripCard(t, false)).join('')
-      : '<div class="panel" style="grid-column:1/-1;text-align:center;color:var(--muted);">No trips match those filters. Try widening the Andie age slider or season.</div>';
+      : `<div class="panel" style="grid-column:1/-1;text-align:center;color:var(--muted);">No trips match those filters. Try widening the ${esc(state.labels.kidName)} age slider or season.</div>`;
     if (state.mapVisible) renderMap(list);
   }
 
@@ -1338,7 +1437,7 @@
   function getSpinPool() {
     const dur = $('sDuration').value;
     const season = $('sSeason').value.toLowerCase();
-    const maxAge = parseInt($('sAndie').value, 10);
+    const maxAge = parseInt($('sKidAge').value, 10);
     const src = $('sSource').value;
     return state.trips.filter(t => {
       if (t.Status !== 'Upcoming') return false;
@@ -1348,7 +1447,7 @@
         const s = (t['Best Season'] || '').toLowerCase();
         if (s && !s.includes('all year') && !s.includes(season)) return false;
       }
-      if (maxAge < 100 && parseMinAge(t['Andie Min Age']) > maxAge) return false;
+      if (maxAge < 100 && parseMinAge(t[state.labels.ageCol]) > maxAge) return false;
       return true;
     });
   }
@@ -1393,7 +1492,7 @@
           ${chosen.Location ? `<span>📍 ${esc(chosen.Location)}</span>` : ''}
           ${chosen.Duration ? `<span>⏱ ${esc(chosen.Duration)}</span>` : ''}
           ${chosen['Best Season'] ? `<span>🌤 ${esc(chosen['Best Season'])}</span>` : ''}
-          ${chosen['Andie Min Age'] ? `<span>👶 ${esc(chosen['Andie Min Age'])}+</span>` : ''}
+          ${chosen[state.labels.ageCol] ? `<span>👶 ${esc(chosen[state.labels.ageCol])}+</span>` : ''}
         </div>
         ${chosen.Notes ? `<p style="font-size:0.9rem;margin:0 0 12px;color:#3E4C59;">${esc(chosen.Notes)}</p>` : ''}
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -1408,16 +1507,17 @@
 
   // --- PACKING LIST ---
   function renderPack() {
-    const withAndie = $('packWithAndie').checked;
+    const withKid = $('packWithKid').checked;
     const ptype = state.packType;
+    const wkCol = state.labels.withKidCol;
     const items = state.packing.filter(it => {
-      const isAndieItem = String(it['With Andie'] || '').toLowerCase() === 'yes';
-      if (isAndieItem && !withAndie) return false;
+      const isKidItem = String(it[wkCol] || '').toLowerCase() === 'yes';
+      if (isKidItem && !withKid) return false;
       const types = String(it['Trip Types'] || '').toLowerCase();
       return !types || types.includes(ptype);
     });
 
-    const tickKey = `${ptype}_${withAndie ? 'andie' : 'solo'}`;
+    const tickKey = `${ptype}_${withKid ? 'kid' : 'solo'}`;
     const ticked = state.packTicks[tickKey] || {};
     const doneCount = items.filter(it => ticked[it.ID]).length;
     const pct = items.length ? Math.round((doneCount / items.length) * 100) : 0;
@@ -1441,7 +1541,7 @@
           <label class="pack-item ${isChecked ? 'checked' : ''}">
             <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="window._togglePack('${esc(tickKey)}','${esc(it.ID)}',this.checked)" />
             <div style="flex:1;">
-              <div class="pack-name">${esc(it.Item)} ${String(it['With Andie']).toLowerCase() === 'yes' ? '<span class="badge badge-both">Andie</span>' : ''}</div>
+              <div class="pack-name">${esc(it.Item)} ${String(it[wkCol] || '').toLowerCase() === 'yes' ? `<span class="badge badge-both">${esc(state.labels.kidName)}</span>` : ''}</div>
               <div class="pack-sub">${esc(it.Category)}${it['Gear Note'] ? ' · ' + esc(it['Gear Note']) : ''}</div>
             </div>
           </label>
@@ -1490,7 +1590,8 @@
     $('fTripId').value = data.ID || '';
     $('fName').value = data.Name || '';
     $('fTripStatus').value = data.Status || 'Upcoming';
-    $('fSource').value = data.Source || 'Petra';
+    const defaultSrc = state.labels.people[1] || state.labels.people[0] || 'Both!';
+    $('fSource').value = data.Source || defaultSrc;
     $('fPriority').value = data.Priority || 'Medium';
     $('fActivities').value = data.Activities || '';
     $('fRegion').value = data.Region || 'ACT / NSW';
@@ -1498,7 +1599,7 @@
     $('fDurationText').value = data.Duration || '';
     $('fDurationBucket').value = data['Duration Bucket'] || 'Day / Overnight';
     $('fSeasonText').value = data['Best Season'] || '';
-    $('fAndieAge').value = data['Andie Min Age'] || '';
+    $('fMinAge').value = data[state.labels.ageCol] || '';
     $('fCost').value = data.Cost || '';
     $('fDates').value = data.Dates || '';
     $('fLat').value = data.Lat || '';
@@ -1551,7 +1652,7 @@
     mapField('fDurationText', ['Duration', 'duration']);
     mapField('fDurationBucket', ['Duration Bucket', 'durationBucket', 'bucket']);
     mapField('fSeasonText', ['Best Season', 'season']);
-    mapField('fAndieAge', ['Andie Min Age', 'andieMinAge', 'minAge']);
+    mapField('fMinAge', [state.labels.ageCol, 'Kid Min Age', 'minAge', 'Min Age']);
     mapField('fCost', ['Cost', 'cost']);
     mapField('fDates', ['Dates', 'dates']);
     mapField('fLat', ['Lat', 'lat', 'latitude']);
@@ -1684,15 +1785,15 @@
     syncData(false);
   });
 
-  $('btnCopyPetraSetup').addEventListener('click', async () => {
+  $('btnCopyShareSetup').addEventListener('click', async () => {
     if (!state.cfg.url || !state.cfg.key) return toast('Save URL and passphrase first.');
     const payload = encodeB64Utf8(JSON.stringify({ url: state.cfg.url, key: state.cfg.key }));
     const link = `${appBaseUrl()}#setup=${encodeURIComponent(payload)}`;
     try {
       await navigator.clipboard.writeText(link);
-      toast('1-Tap Setup Link copied! Send privately to Petra.');
+      toast('1-Tap Setup Link copied! Send privately, then delete message after unlock.');
     } catch (_) {
-      prompt('Copy this 1-Tap Setup Link for Petra:', link);
+      prompt('Copy this 1-Tap Setup Link (send privately):', link);
     }
   });
 
@@ -1759,7 +1860,7 @@
     $(id).addEventListener('change', renderExplore);
   });
 
-  ['sDuration', 'sSeason', 'sAndie', 'sSource'].forEach(id => {
+  ['sDuration', 'sSeason', 'sKidAge', 'sSource'].forEach(id => {
     $(id).addEventListener('change', updateSpinCount);
   });
   $('btnSpin').addEventListener('click', runSpin);
@@ -1772,13 +1873,13 @@
       renderPack();
     });
   });
-  $('packWithAndie').checked = loadJson(STORAGE_PACK_ANDIE, true);
-  $('packWithAndie').addEventListener('change', () => {
-    saveJson(STORAGE_PACK_ANDIE, $('packWithAndie').checked);
+  $('packWithKid').checked = loadJson(STORAGE_PACK_KID, true);
+  $('packWithKid').addEventListener('change', () => {
+    saveJson(STORAGE_PACK_KID, $('packWithKid').checked);
     renderPack();
   });
   $('btnResetPack').addEventListener('click', () => {
-    const tickKey = `${state.packType}_${$('packWithAndie').checked ? 'andie' : 'solo'}`;
+    const tickKey = `${state.packType}_${$('packWithKid').checked ? 'kid' : 'solo'}`;
     state.packTicks[tickKey] = {};
     saveJson(STORAGE_PACK_TICKS, state.packTicks);
     renderPack();
@@ -1794,7 +1895,7 @@
       Importance: $('newPackImp').value,
       'Trip Types': state.packType === 'family' ? 'bikepacking, bushwalking, family' : state.packType,
       'Gear Note': $('newPackNote').value.trim(),
-      'With Andie': $('newPackCat').value === 'andie' ? 'Yes' : 'No'
+      [state.labels.withKidCol]: $('newPackCat').value === state.labels.kidCat ? 'Yes' : 'No'
     };
     try {
       const res = await apiPost({ action: 'addPackingItem', item });
@@ -1824,7 +1925,7 @@
       Duration: $('fDurationText').value.trim(),
       'Duration Bucket': $('fDurationBucket').value,
       'Best Season': $('fSeasonText').value.trim(),
-      'Andie Min Age': $('fAndieAge').value.trim(),
+      [state.labels.ageCol]: $('fMinAge').value.trim(),
       Cost: $('fCost').value.trim(),
       Dates: $('fDates').value.trim(),
       Lat: $('fLat').value.trim(),
