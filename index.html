@@ -954,26 +954,33 @@
       </div>
       <div class="field-row">
         <div class="field">
-          <label>Cost</label>
-          <input id="fCost" placeholder="Free, Cheap, Moderate..." />
+          <label>Start Date (planned or completed)</label>
+          <input id="fDateStart" type="date" />
         </div>
         <div class="field">
-          <label>Dates (planned or completed)</label>
-          <input id="fDates" placeholder="YYYY-MM-DD" />
+          <label style="display:flex;justify-content:space-between;align-items:center;">
+            <span>End Date (optional)</span>
+            <button type="button" id="btnClearDates" style="background:none;border:none;color:var(--muted);font-size:0.75rem;cursor:pointer;padding:0;text-decoration:underline;">Clear</button>
+          </label>
+          <input id="fDateEnd" type="date" />
         </div>
       </div>
       <div class="field-row">
         <div class="field">
+          <label>Cost</label>
+          <input id="fCost" placeholder="Free, Cheap, Moderate..." />
+        </div>
+        <div class="field">
           <label id="lblDrive">Drive Time</label>
           <input id="fDrive" placeholder="e.g. 45 min, 2.5 hrs, or Fly" />
         </div>
-        <div class="field">
-          <label>Shortlist</label>
-          <select id="fShortlist">
-            <option value="">No</option>
-            <option value="Yes">⭐ Yes (Shortlist)</option>
-          </select>
-        </div>
+      </div>
+      <div class="field">
+        <label>Shortlist</label>
+        <select id="fShortlist">
+          <option value="">No</option>
+          <option value="Yes">⭐ Yes (Shortlist)</option>
+        </select>
       </div>
       <div class="field-row">
         <div class="field">
@@ -1754,7 +1761,6 @@
         ${t.Notes ? `<p class="trip-notes">${esc(t.Notes)}</p>` : ''}
         <div class="trip-actions">
           <button class="btn btn-outline btn-sm" onclick="window._openTrip('${esc(t.ID)}')">Edit / Details</button>
-          ${!isDoneView ? `<button class="btn btn-outline btn-sm" onclick="window._openCal('${esc(t.ID)}')">📅 Cal</button>` : ''}
           ${albumHref ? `<a class="btn btn-terra btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(albumHref)}">📸 Apple Photos</a>` : (isDoneView ? `<button class="btn btn-soft btn-sm" onclick="window._openTrip('${esc(t.ID)}')">+ Add Album</button>` : '')}
           ${briefLink ? `<a class="btn btn-soft btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(briefLink)}">📄 Brief</a>` : ''}
           ${guideLink ? `<a class="btn btn-outline btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(guideLink)}">🔗 Guide</a>` : ''}
@@ -1833,7 +1839,6 @@
                     </div>
                   </div>
                   <div class="tl-actions">
-                    ${!isDoneGroup ? `<button class="btn btn-soft btn-sm" onclick="window._openCal('${esc(t.ID)}')">📅 Cal</button>` : ''}
                     ${albumHref ? `<a class="btn btn-terra btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(albumHref)}">📸 Photos</a>` : ''}
                     <button class="btn btn-outline btn-sm" onclick="window._openTrip('${esc(t.ID)}')">Edit</button>
                   </div>
@@ -2048,7 +2053,9 @@
     $('fSeasonText').value = data['Best Season'] || '';
     $('fMinAge').value = formatMinAge(data[state.labels.ageCol]);
     $('fCost').value = data.Cost || '';
-    $('fDates').value = data.Dates || '';
+    const dateMatches = String(data.Dates || '').match(/\d{4}-\d{2}-\d{2}/g) || [];
+    $('fDateStart').value = dateMatches[0] || '';
+    $('fDateEnd').value = dateMatches[1] || '';
     $('fDrive').value = data[state.labels.driveCol] || '';
     $('fShortlist').value = String(data.Shortlist || '').toLowerCase() === 'yes' ? 'Yes' : '';
     $('fLat').value = data.Lat || '';
@@ -2129,7 +2136,9 @@
     mapField('fMinAge', [state.labels.ageCol, 'Kid Ideal Age', 'idealAge', 'Kid Min Age', 'minAge', 'Min Age']);
     $('fMinAge').value = formatMinAge($('fMinAge').value);
     mapField('fCost', ['Cost', 'cost']);
-    mapField('fDates', ['Dates', 'dates']);
+    const aiDates = String(obj.Dates || obj.dates || '').match(/\d{4}-\d{2}-\d{2}/g) || [];
+    if (aiDates[0]) $('fDateStart').value = aiDates[0];
+    if (aiDates[1]) $('fDateEnd').value = aiDates[1];
     mapField('fDrive', [state.labels.driveCol, 'Drive Time', 'drive']);
     mapField('fShortlist', ['Shortlist', 'shortlist']);
     mapField('fLat', ['Lat', 'lat', 'latitude']);
@@ -2159,14 +2168,17 @@
   window._openCal = id => {
     const t = state.trips.find(x => x.ID === id);
     if (!t) return;
+    const modalOpenForThis = !$('tripModalBackdrop').classList.contains('hidden') && $('fTripId').value === id;
+    const liveStart = modalOpenForThis ? $('fDateStart').value : '';
+    const liveEnd = modalOpenForThis ? $('fDateEnd').value : '';
     $('tripModalBackdrop').classList.add('hidden');
     const parsed = parseTripDates(t);
     $('calTripId').value = t.ID;
     $('calModalTitle').textContent = `${tripEmoji(t)} Add to Calendar`;
     $('calTripMeta').textContent = `${t.Name}${t.Duration ? ' · ' + t.Duration : ''}${t.Location ? ' · ' + t.Location : ''}`;
-    $('calStart').value = parsed.start;
-    $('calEnd').value = parsed.end;
-    $('calSaveDates').checked = !parsed.hasExisting;
+    $('calStart').value = liveStart || parsed.start;
+    $('calEnd').value = liveEnd || (liveStart ? addDaysIso(liveStart, guessNights(t)) : parsed.end);
+    $('calSaveDates').checked = !parsed.hasExisting || Boolean(liveStart);
     $('calModalBackdrop').classList.remove('hidden');
   };
 
@@ -2245,15 +2257,23 @@
 
   $('btnQuickDone').addEventListener('click', () => {
     $('fTripStatus').value = 'Done';
-    if (!$('fDates').value.trim()) {
-      const now = new Date();
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, '0');
-      const d = String(now.getDate()).padStart(2, '0');
-      $('fDates').value = `${y}-${m}-${d}`;
+    if (!$('fDateStart').value) {
+      $('fDateStart').value = formatIsoDate(new Date());
     }
     $('fPhotoAlbum').focus();
     toast('Marked Done with today\'s date! Add Apple Photos URL if ready, then Save.');
+  });
+
+  $('btnClearDates').addEventListener('click', () => {
+    $('fDateStart').value = '';
+    $('fDateEnd').value = '';
+  });
+
+  $('fDateStart').addEventListener('change', () => {
+    const s = $('fDateStart').value;
+    if (s && $('fDateEnd').value && $('fDateEnd').value < s) {
+      $('fDateEnd').value = s;
+    }
   });
 
   $('btnRefresh').addEventListener('click', () => syncData(false));
@@ -2462,6 +2482,11 @@
     e.preventDefault();
     const id = $('fTripId').value.trim();
     const clampedAge = formatMinAge($('fMinAge').value);
+    const dStart = $('fDateStart').value.trim();
+    const dEnd = $('fDateEnd').value.trim();
+    const formattedDates = dStart
+      ? (dEnd && dEnd > dStart ? `${dStart} to ${dEnd}` : dStart)
+      : '';
     const payload = {
       Name: $('fName').value.trim(),
       Status: $('fTripStatus').value,
@@ -2474,7 +2499,7 @@
       'Best Season': $('fSeasonText').value.trim(),
       [state.labels.ageCol]: clampedAge,
       Cost: $('fCost').value.trim(),
-      Dates: $('fDates').value.trim(),
+      Dates: formattedDates,
       [state.labels.driveCol]: $('fDrive').value.trim(),
       Shortlist: $('fShortlist').value,
       Lat: $('fLat').value.trim(),
