@@ -1,0 +1,1757 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1B4332" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Adventurebase</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <style>
+    :root {
+      --forest: #1B4332;
+      --forest-mid: #2D6A4F;
+      --forest-light: #D8F3DC;
+      --sand: #F7F4EE;
+      --card: #FFFFFF;
+      --ink: #1F2933;
+      --muted: #616E7C;
+      --border: #E4E0D8;
+      --terra: #D96B27;
+      --terra-soft: #FCECE1;
+      --gold: #C88A1E;
+      --gold-soft: #FDF3DC;
+      --danger: #B91C1C;
+      --radius: 14px;
+      --shadow: 0 2px 10px rgba(27, 67, 50, 0.08);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--sand);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.45;
+      min-height: 100%;
+    }
+    a { color: var(--forest-mid); }
+    button, input, select, textarea { font: inherit; }
+    .hidden { display: none !important; }
+
+    /* Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 600;
+      background: var(--forest);
+      color: #fff;
+      padding: 12px 16px;
+      padding-top: max(12px, env(safe-area-inset-top));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.14);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.08rem;
+      letter-spacing: -0.01em;
+    }
+    .brand-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.14);
+      display: grid;
+      place-items: center;
+      font-size: 1rem;
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.08s ease, opacity 0.15s ease, background 0.15s ease;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--forest); color: #fff; }
+    .btn-terra { background: var(--terra); color: #fff; }
+    .btn-soft { background: var(--forest-light); color: var(--forest); }
+    .btn-ghost { background: rgba(255,255,255,0.14); color: #fff; }
+    .btn-outline { background: #fff; color: var(--ink); border: 1px solid var(--border); }
+    .btn-gold { background: var(--gold-soft); color: #8A5B0B; border: 1px solid #F2D694; }
+    .btn-sm { padding: 5px 10px; font-size: 0.82rem; border-radius: 8px; }
+    .btn-block { width: 100%; }
+
+    /* Main container */
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 14px 14px 96px;
+    }
+
+    /* Bottom nav */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 650;
+      background: #fff;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding-bottom: max(6px, env(safe-area-inset-bottom));
+      box-shadow: 0 -2px 10px rgba(0,0,0,0.05);
+    }
+    .nav-btn {
+      background: none;
+      border: none;
+      padding: 8px 4px 6px;
+      color: var(--muted);
+      font-size: 0.75rem;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      cursor: pointer;
+    }
+    .nav-btn .ico { font-size: 1.2rem; line-height: 1; }
+    .nav-btn.active { color: var(--forest); }
+
+    /* Lock screen */
+    .lock-wrap {
+      max-width: 440px;
+      margin: 48px auto;
+      background: var(--card);
+      border-radius: 18px;
+      padding: 26px 22px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+    }
+    .lock-wrap h1 { margin: 8px 0 6px; font-size: 1.5rem; color: var(--forest); }
+    .lock-wrap p { color: var(--muted); margin: 0 0 18px; font-size: 0.92rem; }
+    .field { margin-bottom: 13px; }
+    .field label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .field input, .field select, .field textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink);
+    }
+    .field textarea { min-height: 76px; resize: vertical; }
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    /* Panels & Filters */
+    .panel {
+      background: var(--card);
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .age-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 12px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .age-label {
+      font-weight: 700;
+      font-size: 0.92rem;
+      color: var(--forest);
+      min-width: 175px;
+    }
+    .age-slider {
+      flex: 1;
+      min-width: 160px;
+      accent-color: var(--forest);
+      height: 6px;
+    }
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      align-items: center;
+    }
+    .pill {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .pill.active { background: var(--forest); color: #fff; border-color: var(--forest); }
+    .pill.both-pill.active { background: var(--gold); color: #fff; border-color: var(--gold); }
+    .filter-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .filter-grid select, .filter-grid input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #fff;
+      font-size: 0.86rem;
+    }
+
+    /* Map */
+    #map {
+      height: 360px;
+      width: 100%;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      margin-bottom: 14px;
+      z-index: 1;
+    }
+    @media (min-width: 860px) {
+      #map { height: 420px; }
+    }
+    .map-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin: -6px 0 12px 4px;
+      align-items: center;
+    }
+    .legend-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+
+    /* Cards */
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 12px;
+    }
+    .trip-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color 0.15s ease;
+    }
+    .trip-card.is-both { border-left: 4px solid var(--gold); }
+    .trip-card.is-done { border-left: 4px solid var(--terra); }
+    .trip-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .trip-title {
+      font-weight: 700;
+      font-size: 1rem;
+      margin: 0;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .trip-title:hover { color: var(--forest-mid); }
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .badge {
+      font-size: 0.73rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #F1EFEA;
+      color: var(--ink);
+    }
+    .badge-both { background: var(--gold-soft); color: #8A5B0B; }
+    .badge-isaac { background: #E3F2FD; color: #1565C0; }
+    .badge-petra { background: #FCE4EC; color: #AD1457; }
+    .badge-done { background: var(--terra-soft); color: #9A3412; }
+    .badge-high { background: var(--forest-light); color: var(--forest); }
+    .trip-meta {
+      font-size: 0.84rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+    }
+    .trip-notes {
+      font-size: 0.86rem;
+      color: #3E4C59;
+      margin: 0;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .trip-actions {
+      margin-top: auto;
+      padding-top: 6px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    /* Spin the Wheel */
+    .wheel-stage {
+      text-align: center;
+      padding: 24px 16px;
+    }
+    .wheel-ring {
+      width: 196px;
+      height: 196px;
+      margin: 14px auto 18px;
+      border-radius: 50%;
+      background: conic-gradient(
+        #1B4332 0 60deg,
+        #D96B27 60deg 120deg,
+        #2D6A4F 120deg 180deg,
+        #C88A1E 180deg 240deg,
+        #40916C 240deg 300deg,
+        #E07A5F 300deg 360deg
+      );
+      display: grid;
+      place-items: center;
+      box-shadow: 0 8px 24px rgba(27,67,50,0.2);
+      position: relative;
+      transition: transform 2.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .wheel-center {
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      background: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 2rem;
+      box-shadow: inset 0 2px 6px rgba(0,0,0,0.1);
+    }
+    .wheel-pointer {
+      width: 0;
+      height: 0;
+      border-left: 11px solid transparent;
+      border-right: 11px solid transparent;
+      border-top: 18px solid var(--ink);
+      margin: 0 auto -6px;
+      position: relative;
+      z-index: 2;
+    }
+    .spin-result {
+      max-width: 560px;
+      margin: 18px auto 0;
+      text-align: left;
+      background: #fff;
+      border: 2px solid var(--gold);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    /* Packing List */
+    .progress-track {
+      height: 10px;
+      background: #E8E4DC;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 10px 0 4px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--forest-mid);
+      transition: width 0.2s ease;
+    }
+    .pack-group-title {
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin: 16px 0 8px;
+      font-weight: 700;
+    }
+    .pack-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 6px;
+      cursor: pointer;
+    }
+    .pack-item.checked { opacity: 0.55; background: #FAF9F6; }
+    .pack-item.checked .pack-name { text-decoration: line-through; }
+    .pack-item input[type="checkbox"] {
+      width: 19px;
+      height: 19px;
+      margin-top: 1px;
+      accent-color: var(--forest);
+      flex-shrink: 0;
+    }
+    .pack-name { font-weight: 600; font-size: 0.93rem; }
+    .pack-sub { font-size: 0.78rem; color: var(--muted); }
+    .switch-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--gold-soft);
+      border: 1px solid #F2D694;
+      font-weight: 700;
+      font-size: 0.85rem;
+      color: #8A5B0B;
+      cursor: pointer;
+    }
+
+    /* Stats strip */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .stat-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      text-align: center;
+    }
+    .stat-num { font-size: 1.5rem; font-weight: 800; color: var(--forest); }
+    .stat-lbl { font-size: 0.76rem; color: var(--muted); font-weight: 600; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 900;
+      background: rgba(18, 28, 22, 0.52);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 0;
+    }
+    @media (min-width: 680px) {
+      .modal-backdrop { align-items: center; padding: 20px; }
+    }
+    .modal {
+      background: #fff;
+      width: 100%;
+      max-width: 620px;
+      max-height: 90vh;
+      overflow-y: auto;
+      border-radius: 18px 18px 0 0;
+      padding: 20px 18px 28px;
+      box-shadow: 0 12px 36px rgba(0,0,0,0.25);
+    }
+    @media (min-width: 680px) {
+      .modal { border-radius: 18px; }
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .modal-head h2 { margin: 0; font-size: 1.2rem; color: var(--forest); }
+    .icon-close {
+      background: #F1EFEA;
+      border: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      font-size: 1.1rem;
+      cursor: pointer;
+    }
+    .ai-box {
+      background: #F4F8F5;
+      border: 1px solid #C8E6D0;
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .toast {
+      position: fixed;
+      bottom: 78px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      background: var(--ink);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.25);
+    }
+  </style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-dot">⛰️</div>
+    <span>Adventurebase</span>
+  </div>
+  <div class="top-actions" id="topActions">
+    <button class="btn btn-terra btn-sm hidden" id="btnAddTop">+ Add</button>
+    <button class="btn btn-ghost btn-sm hidden" id="btnRefresh" title="Sync from Google Sheet">↻</button>
+    <button class="btn btn-ghost btn-sm" id="btnSettings" title="Settings">⚙️</button>
+  </div>
+</header>
+
+<!-- LOCK / SETUP SCREEN -->
+<main id="lockScreen" class="container">
+  <div class="lock-wrap">
+    <div style="font-size:2rem;">🗺️</div>
+    <h1>Unlock Adventurebase</h1>
+    <p>Enter your private Apps Script Web App URL and family passphrase. Saved locally on this device so you only do this once.</p>
+    <div class="field">
+      <label for="setupUrl">Google Apps Script Web App URL</label>
+      <input id="setupUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" />
+    </div>
+    <div class="field">
+      <label for="setupKey">Family Passphrase</label>
+      <input id="setupKey" type="password" placeholder="Enter passphrase" autocomplete="current-password" />
+    </div>
+    <button class="btn btn-primary btn-block" id="btnUnlock">Unlock &amp; Load Adventures</button>
+    <p id="lockError" style="color:var(--danger);margin-top:10px;font-size:0.85rem;"></p>
+  </div>
+</main>
+
+<!-- MAIN APP -->
+<main id="appMain" class="container hidden">
+
+  <!-- TAB 1: EXPLORE -->
+  <section id="tabExplore">
+    <div class="panel">
+      <div class="age-bar">
+        <div class="age-label" id="ageLabel">👶 Andie Age: All trips</div>
+        <input id="ageSlider" class="age-slider" type="range" min="0" max="10" step="1" value="10" />
+        <span style="font-size:0.8rem;color:var(--muted);" id="matchCount">0 trips</span>
+      </div>
+      <div class="pill-row" id="sourcePills">
+        <button class="pill active" data-source="All">All</button>
+        <button class="pill both-pill" data-source="Both!">★ Both!</button>
+        <button class="pill" data-source="Isaac">Isaac</button>
+        <button class="pill" data-source="Petra">Petra</button>
+        <span style="flex:1;"></span>
+        <button class="pill" id="btnToggleMap">Hide Map</button>
+      </div>
+      <div class="filter-grid">
+        <select id="fStatus">
+          <option value="Upcoming" selected>Upcoming</option>
+          <option value="All">All statuses</option>
+          <option value="Done">Done</option>
+          <option value="Maybe">Maybe</option>
+        </select>
+        <select id="fActivity">
+          <option value="All">All activities</option>
+          <option value="Bike">Bike</option>
+          <option value="Bushwalk">Bushwalk</option>
+          <option value="Ski Touring">Ski Touring</option>
+          <option value="Snow">Snow</option>
+          <option value="Camp">Camp</option>
+          <option value="Culture">Culture</option>
+          <option value="Festival">Festival</option>
+          <option value="Road trip">Road trip</option>
+          <option value="Snorkel/dive">Snorkel/dive</option>
+        </select>
+        <select id="fDuration">
+          <option value="All">Any duration</option>
+          <option value="Day / Overnight">Day / Overnight</option>
+          <option value="Long Weekend (2-4d)">Long Weekend (2-4d)</option>
+          <option value="1-2 Weeks">1-2 Weeks</option>
+          <option value="Big Trip (3w+)">Big Trip (3w+)</option>
+        </select>
+        <select id="fSeason">
+          <option value="All">Any season</option>
+          <option value="Summer">Summer</option>
+          <option value="Autumn">Autumn</option>
+          <option value="Winter">Winter</option>
+          <option value="Spring">Spring</option>
+        </select>
+        <input id="fSearch" type="search" placeholder="Search place or note..." />
+      </div>
+    </div>
+
+    <div id="mapWrap">
+      <div id="map"></div>
+      <div class="map-legend">
+        <span><span class="legend-dot" style="background:#C88A1E"></span>Both!</span>
+        <span><span class="legend-dot" style="background:#1B4332"></span>Upcoming</span>
+        <span><span class="legend-dot" style="background:#D96B27"></span>Done</span>
+        <span><span class="legend-dot" style="background:#7B8794"></span>Maybe</span>
+      </div>
+    </div>
+
+    <div class="cards-grid" id="tripCards"></div>
+  </section>
+
+  <!-- TAB 2: SPIN THE WHEEL -->
+  <section id="tabSpin" class="hidden">
+    <div class="panel wheel-stage">
+      <h2 style="margin:0 0 6px;color:var(--forest);">Spin the Adventure Wheel</h2>
+      <p style="margin:0 0 14px;color:var(--muted);font-size:0.9rem;">Pick your window and let fate choose your next trip.</p>
+      <div class="filter-grid" style="max-width:680px;margin:0 auto 14px;text-align:left;">
+        <select id="sDuration">
+          <option value="All">Any duration</option>
+          <option value="Day / Overnight" selected>Day / Overnight</option>
+          <option value="Long Weekend (2-4d)">Long Weekend (2-4d)</option>
+          <option value="1-2 Weeks">1-2 Weeks</option>
+          <option value="Big Trip (3w+)">Big Trip (3w+)</option>
+        </select>
+        <select id="sSeason">
+          <option value="All">Any season</option>
+          <option value="Summer">Summer</option>
+          <option value="Autumn">Autumn</option>
+          <option value="Winter">Winter</option>
+          <option value="Spring">Spring</option>
+        </select>
+        <select id="sAndie">
+          <option value="99">Any Andie age</option>
+          <option value="1">Andie 0-1 yr</option>
+          <option value="2" selected>Andie up to 2 yrs</option>
+          <option value="5">Andie up to 5 yrs</option>
+          <option value="10">Andie up to 10 yrs</option>
+          <option value="100">Include Adults-only</option>
+        </select>
+        <select id="sSource">
+          <option value="All">Isaac or Petra</option>
+          <option value="Both!">★ Both! only</option>
+        </select>
+      </div>
+      <div style="font-size:0.85rem;color:var(--muted);margin-bottom:8px;" id="spinPoolCount">0 matching upcoming trips</div>
+      <div class="wheel-pointer"></div>
+      <div class="wheel-ring" id="wheelRing">
+        <div class="wheel-center" id="wheelEmoji">🧭</div>
+      </div>
+      <button class="btn btn-terra" style="padding:12px 28px;font-size:1rem;" id="btnSpin">Spin the Wheel!</button>
+      <div id="spinResult" class="spin-result hidden"></div>
+    </div>
+  </section>
+
+  <!-- TAB 3: PACKING LIST -->
+  <section id="tabPack" class="hidden">
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+        <div>
+          <h2 style="margin:0;color:var(--forest);font-size:1.15rem;">Packing List Generator</h2>
+          <div style="font-size:0.83rem;color:var(--muted);" id="packProgressText">0 / 0 packed</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <label class="switch-label">
+            <input type="checkbox" id="packWithAndie" />
+            👶 With Andie
+          </label>
+          <button class="btn btn-outline btn-sm" id="btnResetPack">Reset</button>
+        </div>
+      </div>
+      <div class="pill-row" id="packTypePills">
+        <button class="pill active" data-ptype="bikepacking">🚲 Bikepacking</button>
+        <button class="pill" data-ptype="bushwalking">🥾 Bushwalking</button>
+        <button class="pill" data-ptype="ski touring">🎿 Ski Touring</button>
+        <button class="pill" data-ptype="family">⛺ Family Overnight</button>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="packProgressFill" style="width:0%"></div></div>
+    </div>
+
+    <div id="packListContainer"></div>
+
+    <div class="panel" style="margin-top:16px;">
+      <h3 style="margin:0 0 10px;font-size:0.95rem;color:var(--forest);">+ Add item to master packing list</h3>
+      <div class="field-row">
+        <div class="field"><label>Item</label><input id="newPackItem" placeholder="e.g. Mozzie head net" /></div>
+        <div class="field"><label>Category</label>
+          <select id="newPackCat">
+            <option value="sleeping">sleeping</option>
+            <option value="kitchen">kitchen</option>
+            <option value="clothing">clothing</option>
+            <option value="hydration">hydration</option>
+            <option value="food">food</option>
+            <option value="safety">safety</option>
+            <option value="navigation">navigation</option>
+            <option value="personal">personal</option>
+            <option value="extras" selected>extras</option>
+            <option value="andie">andie</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Importance</label>
+          <select id="newPackImp">
+            <option value="1 - critical">1 - critical</option>
+            <option value="2 - nice to have" selected>2 - nice to have</option>
+            <option value="3 - if room">3 - if room</option>
+          </select>
+        </div>
+        <div class="field"><label>Gear note (optional)</label><input id="newPackNote" placeholder="e.g. Owned" /></div>
+      </div>
+      <button class="btn btn-primary btn-sm" id="btnAddPackItem">Save to Sheet</button>
+    </div>
+  </section>
+
+  <!-- TAB 4: DONE / SCRAPBOOK -->
+  <section id="tabDone" class="hidden">
+    <div class="stats-grid" id="doneStats"></div>
+    <div class="panel" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+      <div>
+        <strong>Family Scrapbook &amp; Apple Photos</strong>
+        <div style="font-size:0.83rem;color:var(--muted);">Tap any completed trip to link its Apple Photos Shared Album URL or add trip highlights.</div>
+      </div>
+      <button class="btn btn-terra btn-sm" id="btnLogDone">+ Log Completed Trip</button>
+    </div>
+    <div class="cards-grid" id="doneCards"></div>
+  </section>
+
+</main>
+
+<!-- BOTTOM NAV -->
+<nav class="bottom-nav hidden" id="bottomNav">
+  <button class="nav-btn active" data-tab="Explore"><span class="ico">🗺️</span>Explore</button>
+  <button class="nav-btn" data-tab="Spin"><span class="ico">🎡</span>Spin</button>
+  <button class="nav-btn" data-tab="Pack"><span class="ico">🎒</span>Pack</button>
+  <button class="nav-btn" data-tab="Done"><span class="ico">📸</span>Done</button>
+</nav>
+
+<!-- MODAL: ADD / EDIT TRIP -->
+<div class="modal-backdrop hidden" id="tripModalBackdrop">
+  <div class="modal">
+    <div class="modal-head">
+      <h2 id="tripModalTitle">Add Adventure</h2>
+      <button class="icon-close" data-close="tripModalBackdrop">×</button>
+    </div>
+
+    <div class="ai-box" id="aiImportBox">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <strong style="font-size:0.88rem;color:var(--forest);">✨ Quick-add from Perplexity / Claude / ChatGPT</strong>
+        <button class="btn btn-soft btn-sm" id="btnCopyAiPrompt">Copy AI Prompt</button>
+      </div>
+      <textarea id="aiPasteInput" style="width:100%;min-height:58px;padding:8px;border-radius:8px;border:1px solid #C8E6D0;font-size:0.83rem;" placeholder="Paste JSON from your AI, a #add= link, or rough notes + URL..."></textarea>
+      <div style="margin-top:6px;display:flex;justify-content:flex-end;">
+        <button class="btn btn-primary btn-sm" id="btnParseAi">Fill Form from Paste</button>
+      </div>
+    </div>
+
+    <form id="tripForm">
+      <input type="hidden" id="fTripId" />
+      <div class="field">
+        <label>Trip Name *</label>
+        <input id="fName" required placeholder="e.g. Tumbarumba to Rosewood Rail Trail" />
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>Status</label>
+          <select id="fTripStatus">
+            <option value="Upcoming">Upcoming</option>
+            <option value="Maybe">Maybe</option>
+            <option value="Done">Done</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Whose Idea?</label>
+          <select id="fSource">
+            <option value="Petra">Petra</option>
+            <option value="Isaac">Isaac</option>
+            <option value="Both!">Both!</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>Priority</label>
+          <select id="fPriority">
+            <option value="High">High</option>
+            <option value="Medium" selected>Medium</option>
+            <option value="Low">Low</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Activities (comma-separated)</label>
+          <input id="fActivities" placeholder="Bike, Camp, Bushwalk" />
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>Region</label>
+          <select id="fRegion">
+            <option value="ACT / NSW">ACT / NSW</option>
+            <option value="VIC">VIC</option>
+            <option value="Australia">Australia</option>
+            <option value="NZ">NZ</option>
+            <option value="Asia">Asia</option>
+            <option value="Americas">Americas</option>
+            <option value="Europe">Europe</option>
+            <option value="Africa / Middle East">Africa / Middle East</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Location / Route</label>
+          <input id="fLocation" placeholder="e.g. Bright to Beechworth, VIC" />
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>Duration</label>
+          <input id="fDurationText" placeholder="e.g. 2 nights" />
+        </div>
+        <div class="field">
+          <label>Duration Bucket</label>
+          <select id="fDurationBucket">
+            <option value="Day / Overnight">Day / Overnight</option>
+            <option value="Long Weekend (2-4d)">Long Weekend (2-4d)</option>
+            <option value="1-2 Weeks">1-2 Weeks</option>
+            <option value="Big Trip (3w+)">Big Trip (3w+)</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>Best Season</label>
+          <input id="fSeasonText" placeholder="Autumn, Spring" />
+        </div>
+        <div class="field">
+          <label>Andie Min Age (years or Adults)</label>
+          <input id="fAndieAge" placeholder="e.g. 1, 2, 5, or Adults" />
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>Cost</label>
+          <input id="fCost" placeholder="Free, Cheap, Moderate..." />
+        </div>
+        <div class="field">
+          <label>Dates (planned or completed)</label>
+          <input id="fDates" placeholder="YYYY-MM-DD" />
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>Latitude (for map pin)</label>
+          <input id="fLat" placeholder="-35.280" />
+        </div>
+        <div class="field">
+          <label>Longitude (for map pin)</label>
+          <input id="fLng" placeholder="149.130" />
+        </div>
+      </div>
+      <div class="field">
+        <label>Links (trail guide / info URL)</label>
+        <input id="fLinks" placeholder="https://..." />
+      </div>
+      <div class="field">
+        <label>📸 Apple Photos Album URL (optional)</label>
+        <input id="fPhotoAlbum" placeholder="https://www.icloud.com/sharedalbum/..." />
+      </div>
+      <div class="field">
+        <label>Notes</label>
+        <textarea id="fNotes" placeholder="Route highlights, campsites, pub stops, tips..."></textarea>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
+        <button type="button" class="btn btn-outline" data-close="tripModalBackdrop">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="btnSaveTrip">Save to Google Sheet</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL: SETTINGS -->
+<div class="modal-backdrop hidden" id="settingsModalBackdrop">
+  <div class="modal">
+    <div class="modal-head">
+      <h2>Settings &amp; Sharing</h2>
+      <button class="icon-close" data-close="settingsModalBackdrop">×</button>
+    </div>
+    <div class="field">
+      <label>Apps Script Web App URL</label>
+      <input id="cfgUrl" type="url" />
+    </div>
+    <div class="field">
+      <label>Family Passphrase</label>
+      <input id="cfgKey" type="password" />
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
+      <button class="btn btn-primary btn-sm" id="btnSaveSettings">Save &amp; Sync</button>
+      <button class="btn btn-gold btn-sm" id="btnCopyPetraSetup">Copy 1-Tap Setup Link for Petra</button>
+      <button class="btn btn-soft btn-sm" id="btnCopyAiPromptSettings">Copy AI Agent Prompt</button>
+    </div>
+    <div class="ai-box">
+      <strong style="font-size:0.86rem;color:var(--forest);">How Petra's AI agents add trips</strong>
+      <p style="font-size:0.82rem;color:var(--muted);margin:6px 0 0;">
+        Paste the copied AI prompt into Perplexity, Claude, or ChatGPT. Whenever Petra researches a trip and says "format for Adventurebase", the AI outputs a clickable <code>#add=</code> link (which stays client-side and never hits server logs) plus a backup JSON snippet. Tapping the link opens this app pre-filled, ready for 1-tap Save.
+      </p>
+    </div>
+    <button class="btn btn-outline btn-sm" id="btnLockApp" style="color:var(--danger);">Lock &amp; Clear Device Credentials</button>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+(() => {
+  const STORAGE_CFG = 'adventurebase_cfg_v1';
+  const STORAGE_CACHE = 'adventurebase_cache_v1';
+  const STORAGE_PACK_TICKS = 'adventurebase_pack_ticks_v1';
+
+  const AGE_STEPS = [
+    { val: 0, label: 'Baby (0 yrs)' },
+    { val: 1, label: '1 year' },
+    { val: 2, label: '2 years' },
+    { val: 3, label: '3 years' },
+    { val: 4, label: '4 years' },
+    { val: 5, label: '5 years' },
+    { val: 7, label: '7 years' },
+    { val: 10, label: '10 years' },
+    { val: 14, label: '14 years' },
+    { val: 99, label: 'All incl. Adults-only' },
+    { val: 999, label: 'All trips' }
+  ];
+
+  let state = {
+    cfg: loadJson(STORAGE_CFG, { url: '', key: '' }),
+    trips: [],
+    packing: [],
+    sourceFilter: 'All',
+    packType: 'bikepacking',
+    packTicks: loadJson(STORAGE_PACK_TICKS, {}),
+    mapVisible: true,
+    wheelDeg: 0,
+    pendingAddPayload: null
+  };
+
+  let map = null;
+  let markersLayer = null;
+
+  const $ = id => document.getElementById(id);
+
+  function loadJson(key, fallback) {
+    try {
+      const v = localStorage.getItem(key);
+      return v ? JSON.parse(v) : fallback;
+    } catch (_) { return fallback; }
+  }
+
+  function saveJson(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
+  }
+
+  function toast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.add('hidden'), 2800);
+  }
+
+  function esc(str) {
+    return String(str || '').replace(/[&<>"']/g, c => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
+
+  function parseMinAge(raw) {
+    const s = String(raw || '').trim().toLowerCase();
+    if (!s) return 0;
+    if (s.includes('adult')) return 99;
+    const n = parseFloat(s);
+    return isNaN(n) ? 0 : n;
+  }
+
+  function appBaseUrl() {
+    return window.location.origin + window.location.pathname;
+  }
+
+  function buildAiPrompt() {
+    const base = appBaseUrl();
+    return [
+      'When I ask to add a trip to Adventurebase, reply with BOTH:',
+      `1. A clickable Quick-Add link: ${base}#add=<URL-encoded JSON>`,
+      '2. The compact JSON object below it as a fallback:',
+      '{"Name":"Trip Name","Source":"Petra","Priority":"Medium","Activities":"Bike, Camp","Region":"ACT / NSW","Location":"Start to Finish","Duration":"1 night","Duration Bucket":"Day / Overnight","Best Season":"Autumn, Spring","Andie Min Age":"2","Cost":"Cheap","Lat":-35.28,"Lng":149.13,"Links":"https://...","Notes":"Key route info, distance, campsites."}',
+      'Use Duration Bucket from: "Day / Overnight", "Long Weekend (2-4d)", "1-2 Weeks", "Big Trip (3w+)". Use Andie Min Age as a number (e.g. 1, 2, 5, 10) or "Adults".'
+    ].join('\n');
+  }
+
+  function handleIncomingHash() {
+    const h = window.location.hash || '';
+    if (!h) return;
+    if (h.startsWith('#setup=')) {
+      try {
+        const b64 = decodeURIComponent(h.slice(7));
+        const obj = JSON.parse(atob(b64));
+        if (obj.url && obj.key) {
+          state.cfg = { url: obj.url.trim(), key: obj.key.trim() };
+          saveJson(STORAGE_CFG, state.cfg);
+          history.replaceState(null, '', window.location.pathname + window.location.search);
+          toast('Setup applied! Loading adventures...');
+        }
+      } catch (e) {
+        console.warn('Invalid setup hash', e);
+      }
+      return;
+    }
+    if (h.startsWith('#add=')) {
+      const raw = h.slice(5);
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+      try {
+        const decoded = decodeURIComponent(raw);
+        let payload = null;
+        if (decoded.trim().startsWith('{')) {
+          payload = JSON.parse(decoded);
+        } else {
+          const sp = new URLSearchParams(decoded);
+          payload = {};
+          sp.forEach((v, k) => { payload[k] = v; });
+        }
+        state.pendingAddPayload = payload;
+      } catch (e) {
+        state.pendingAddPayload = { Notes: decodeURIComponent(raw) };
+      }
+    }
+  }
+
+  async function apiGetAll() {
+    const sep = state.cfg.url.includes('?') ? '&' : '?';
+    const url = `${state.cfg.url}${sep}key=${encodeURIComponent(state.cfg.key)}`;
+    const res = await fetch(url, { method: 'GET' });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || 'Failed to load data');
+    return data;
+  }
+
+  async function apiPost(payload) {
+    const res = await fetch(state.cfg.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ ...payload, key: state.cfg.key })
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || 'Save failed');
+    return data;
+  }
+
+  function showAppShell() {
+    $('lockScreen').classList.add('hidden');
+    $('appMain').classList.remove('hidden');
+    $('bottomNav').classList.remove('hidden');
+    $('btnAddTop').classList.remove('hidden');
+    $('btnRefresh').classList.remove('hidden');
+    initMap();
+    renderAll();
+    if (state.pendingAddPayload) {
+      const p = state.pendingAddPayload;
+      state.pendingAddPayload = null;
+      openTripModal(null, p);
+      toast('Loaded trip from AI link! Review & tap Save.');
+    }
+  }
+
+  function showLockScreen(errMsg) {
+    $('lockScreen').classList.remove('hidden');
+    $('appMain').classList.add('hidden');
+    $('bottomNav').classList.add('hidden');
+    $('btnAddTop').classList.add('hidden');
+    $('btnRefresh').classList.add('hidden');
+    $('setupUrl').value = state.cfg.url || '';
+    $('setupKey').value = state.cfg.key || '';
+    $('lockError').textContent = errMsg || '';
+  }
+
+  async function syncData(silent) {
+    try {
+      if (!silent) toast('Syncing from Google Sheet...');
+      const data = await apiGetAll();
+      state.trips = data.trips || [];
+      state.packing = data.packing || [];
+      saveJson(STORAGE_CACHE, { trips: state.trips, packing: state.packing, ts: Date.now() });
+      showAppShell();
+      if (!silent) toast(`Synced ${state.trips.length} trips`);
+    } catch (err) {
+      if (!state.trips.length) {
+        showLockScreen(String(err.message || err));
+      } else {
+        toast('Offline mode: ' + (err.message || err));
+      }
+    }
+  }
+
+  // --- MAP ---
+  function initMap() {
+    if (map) {
+      setTimeout(() => map.invalidateSize(), 60);
+      return;
+    }
+    map = L.map('map', { scrollWheelZoom: false }).setView([-35.5, 148.9], 6);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      maxZoom: 18
+    }).addTo(map);
+    markersLayer = L.layerGroup().addTo(map);
+  }
+
+  function markerColour(t) {
+    if (t.Status === 'Done') return '#D96B27';
+    if (t.Status === 'Maybe') return '#7B8794';
+    if (t.Source === 'Both!') return '#C88A1E';
+    return '#1B4332';
+  }
+
+  function renderMap(filteredTrips) {
+    if (!map || !markersLayer) return;
+    markersLayer.clearLayers();
+    const coords = [];
+    filteredTrips.forEach(t => {
+      const lat = parseFloat(t.Lat);
+      const lng = parseFloat(t.Lng);
+      if (isNaN(lat) || isNaN(lng)) return;
+      coords.push([lat, lng]);
+      const col = markerColour(t);
+      const m = L.circleMarker([lat, lng], {
+        radius: t.Source === 'Both!' ? 9 : 7,
+        fillColor: col,
+        color: '#fff',
+        weight: 2,
+        opacity: 1,
+        fillOpacity: 0.92
+      });
+      const safeName = esc(t.Name);
+      const safeLoc = esc(t.Location || t.Region);
+      const safeDur = esc(t.Duration || t['Duration Bucket']);
+      const popupHtml = `
+        <div style="min-width:190px;font-family:-apple-system,sans-serif;">
+          <div style="font-weight:700;font-size:0.95rem;margin-bottom:4px;">${safeName}</div>
+          <div style="font-size:0.8rem;color:#555;margin-bottom:6px;">
+            ${t.Source === 'Both!' ? '★ Both! · ' : esc(t.Source) + ' · '}${safeDur}${t['Andie Min Age'] ? ' · Andie ' + esc(t['Andie Min Age']) + '+' : ''}
+          </div>
+          <div style="font-size:0.8rem;color:#666;margin-bottom:8px;">${safeLoc}</div>
+          <button onclick="window._openTrip('${esc(t.ID)}')" style="background:#1B4332;color:#fff;border:none;border-radius:6px;padding:5px 10px;font-size:0.8rem;font-weight:600;cursor:pointer;">View / Edit</button>
+        </div>
+      `;
+      m.bindPopup(popupHtml);
+      markersLayer.addLayer(m);
+    });
+    if (coords.length > 0 && coords.length <= 25) {
+      try { map.fitBounds(coords, { padding: [28, 28], maxZoom: 9 }); } catch (_) {}
+    }
+  }
+
+  // --- FILTERING ---
+  function getFilteredTrips() {
+    const step = AGE_STEPS[parseInt($('ageSlider').value, 10)] || AGE_STEPS[AGE_STEPS.length - 1];
+    const maxAge = step.val;
+    const status = $('fStatus').value;
+    const act = $('fActivity').value.toLowerCase();
+    const dur = $('fDuration').value;
+    const season = $('fSeason').value.toLowerCase();
+    const q = $('fSearch').value.trim().toLowerCase();
+
+    return state.trips.filter(t => {
+      if (status !== 'All' && t.Status !== status) return false;
+      if (state.sourceFilter !== 'All' && t.Source !== state.sourceFilter) return false;
+      if (maxAge < 999) {
+        const minAge = parseMinAge(t['Andie Min Age']);
+        if (minAge > maxAge) return false;
+      }
+      if (act !== 'all' && !(t.Activities || '').toLowerCase().includes(act)) return false;
+      if (dur !== 'All' && t['Duration Bucket'] !== dur) return false;
+      if (season !== 'all') {
+        const s = (t['Best Season'] || '').toLowerCase();
+        if (s && !s.includes('all year') && !s.includes(season)) return false;
+      }
+      if (q) {
+        const hay = `${t.Name} ${t.Location} ${t.Region} ${t.Activities} ${t.Notes}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderTripCard(t, isDoneView) {
+    const sourceClass = t.Source === 'Both!' ? 'badge-both' : (t.Source === 'Isaac' ? 'badge-isaac' : 'badge-petra');
+    const sourceTxt = t.Source === 'Both!' ? '★ Both!' : t.Source;
+    const firstLink = (t.Links || '').split('|')[0].trim();
+    const hasCoords = !isNaN(parseFloat(t.Lat)) && !isNaN(parseFloat(t.Lng));
+    const canMeToo = t.Status !== 'Done' && t.Source !== 'Both!';
+    return `
+      <article class="trip-card ${t.Source === 'Both!' ? 'is-both' : ''} ${t.Status === 'Done' ? 'is-done' : ''}">
+        <div class="trip-head">
+          <h3 class="trip-title" onclick="window._openTrip('${esc(t.ID)}')">${esc(t.Name)}</h3>
+          <span class="badge ${sourceClass}">${esc(sourceTxt)}</span>
+        </div>
+        <div class="badges">
+          ${t.Status === 'Done' ? '<span class="badge badge-done">✓ Done</span>' : ''}
+          ${t.Priority === 'High' && t.Status !== 'Done' ? '<span class="badge badge-high">High priority</span>' : ''}
+          ${(t.Activities || '').split(',').map(a => a.trim()).filter(Boolean).map(a => `<span class="badge">${esc(a)}</span>`).join('')}
+          ${t['Andie Min Age'] ? `<span class="badge">👶 ${esc(t['Andie Min Age'])}${t['Andie Min Age'] === 'Adults' ? '' : '+'}</span>` : ''}
+        </div>
+        <div class="trip-meta">
+          ${t.Location ? `<span>📍 ${esc(t.Location)}</span>` : (t.Region ? `<span>📍 ${esc(t.Region)}</span>` : '')}
+          ${t.Duration ? `<span>⏱ ${esc(t.Duration)}</span>` : ''}
+          ${t['Best Season'] ? `<span>🌤 ${esc(t['Best Season'])}</span>` : ''}
+          ${t.Dates ? `<span>📅 ${esc(t.Dates)}</span>` : ''}
+          ${t.Cost ? `<span>💰 ${esc(t.Cost)}</span>` : ''}
+        </div>
+        ${t.Notes ? `<p class="trip-notes">${esc(t.Notes)}</p>` : ''}
+        <div class="trip-actions">
+          <button class="btn btn-outline btn-sm" onclick="window._openTrip('${esc(t.ID)}')">Edit / Details</button>
+          ${canMeToo ? `<button class="btn btn-gold btn-sm" onclick="window._markBoth('${esc(t.ID)}')">★ Me too!</button>` : ''}
+          ${t['Photo Album URL'] ? `<a class="btn btn-terra btn-sm" style="text-decoration:none;" target="_blank" rel="noopener" href="${esc(t['Photo Album URL'])}">📸 Apple Photos</a>` : (isDoneView ? `<button class="btn btn-soft btn-sm" onclick="window._openTrip('${esc(t.ID)}')">+ Add Album</button>` : '')}
+          ${firstLink && firstLink.startsWith('http') ? `<a class="btn btn-outline btn-sm" style="text-decoration:none;" target="_blank" rel="noopener" href="${esc(firstLink)}">🔗 Guide</a>` : ''}
+          ${hasCoords && !isDoneView ? `<button class="btn btn-outline btn-sm" onclick="window._focusMap('${esc(t.ID)}')">Map</button>` : ''}
+        </div>
+      </article>
+    `;
+  }
+
+  function renderExplore() {
+    const step = AGE_STEPS[parseInt($('ageSlider').value, 10)] || AGE_STEPS[AGE_STEPS.length - 1];
+    $('ageLabel').textContent = `👶 Andie Age: ${step.label}`;
+    const list = getFilteredTrips();
+    $('matchCount').textContent = `${list.length} trip${list.length === 1 ? '' : 's'}`;
+    $('tripCards').innerHTML = list.length
+      ? list.map(t => renderTripCard(t, false)).join('')
+      : '<div class="panel" style="grid-column:1/-1;text-align:center;color:var(--muted);">No trips match those filters. Try widening the Andie age slider or season.</div>';
+    if (state.mapVisible) renderMap(list);
+  }
+
+  // --- SPIN THE WHEEL ---
+  function getSpinPool() {
+    const dur = $('sDuration').value;
+    const season = $('sSeason').value.toLowerCase();
+    const maxAge = parseInt($('sAndie').value, 10);
+    const src = $('sSource').value;
+    return state.trips.filter(t => {
+      if (t.Status !== 'Upcoming') return false;
+      if (src !== 'All' && t.Source !== src) return false;
+      if (dur !== 'All' && t['Duration Bucket'] !== dur) return false;
+      if (season !== 'all') {
+        const s = (t['Best Season'] || '').toLowerCase();
+        if (s && !s.includes('all year') && !s.includes(season)) return false;
+      }
+      if (maxAge < 100 && parseMinAge(t['Andie Min Age']) > maxAge) return false;
+      return true;
+    });
+  }
+
+  function updateSpinCount() {
+    const pool = getSpinPool();
+    $('spinPoolCount').textContent = `${pool.length} matching upcoming trip${pool.length === 1 ? '' : 's'} in the hat`;
+  }
+
+  function runSpin() {
+    const pool = getSpinPool();
+    if (!pool.length) {
+      toast('No matching trips in the hat! Widen a filter.');
+      return;
+    }
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    state.wheelDeg += 1080 + Math.floor(Math.random() * 720);
+    $('wheelRing').style.transform = `rotate(${state.wheelDeg}deg)`;
+    $('spinResult').classList.add('hidden');
+    const emojis = ['🚲', '🥾', '⛺', '🎿', '🌊', '🗺️', '🏔️'];
+    let tick = 0;
+    const iv = setInterval(() => {
+      $('wheelEmoji').textContent = emojis[tick++ % emojis.length];
+    }, 120);
+
+    setTimeout(() => {
+      clearInterval(iv);
+      const act = (chosen.Activities || '').toLowerCase();
+      $('wheelEmoji').textContent = act.includes('ski') ? '🎿' : act.includes('bike') ? '🚲' : act.includes('bushwalk') ? '🥾' : '⛺';
+      const ptype = act.includes('ski') ? 'ski touring' : act.includes('bike') ? 'bikepacking' : act.includes('bushwalk') ? 'bushwalking' : 'family';
+      $('spinResult').innerHTML = `
+        <div style="font-size:0.78rem;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:0.05em;">Your Next Adventure</div>
+        <h3 style="margin:4px 0 6px;color:var(--forest);font-size:1.25rem;">${esc(chosen.Name)}</h3>
+        <div class="trip-meta" style="margin-bottom:8px;">
+          ${chosen.Location ? `<span>📍 ${esc(chosen.Location)}</span>` : ''}
+          ${chosen.Duration ? `<span>⏱ ${esc(chosen.Duration)}</span>` : ''}
+          ${chosen['Best Season'] ? `<span>🌤 ${esc(chosen['Best Season'])}</span>` : ''}
+          ${chosen['Andie Min Age'] ? `<span>👶 ${esc(chosen['Andie Min Age'])}+</span>` : ''}
+        </div>
+        ${chosen.Notes ? `<p style="font-size:0.9rem;margin:0 0 12px;color:#3E4C59;">${esc(chosen.Notes)}</p>` : ''}
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" onclick="window._jumpToPack('${ptype}')">🎒 Build Packing List</button>
+          <button class="btn btn-outline btn-sm" onclick="window._openTrip('${esc(chosen.ID)}')">Details / Edit</button>
+          <button class="btn btn-soft btn-sm" onclick="window._focusMap('${esc(chosen.ID)}')">See on Map</button>
+        </div>
+      `;
+      $('spinResult').classList.remove('hidden');
+    }, 2250);
+  }
+
+  // --- PACKING LIST ---
+  function renderPack() {
+    const withAndie = $('packWithAndie').checked;
+    const ptype = state.packType;
+    const items = state.packing.filter(it => {
+      const isAndieItem = String(it['With Andie'] || '').toLowerCase() === 'yes';
+      if (isAndieItem && !withAndie) return false;
+      const types = String(it['Trip Types'] || '').toLowerCase();
+      return !types || types.includes(ptype);
+    });
+
+    const tickKey = `${ptype}_${withAndie ? 'andie' : 'solo'}`;
+    const ticked = state.packTicks[tickKey] || {};
+    const doneCount = items.filter(it => ticked[it.ID]).length;
+    const pct = items.length ? Math.round((doneCount / items.length) * 100) : 0;
+    $('packProgressText').textContent = `${doneCount} / ${items.length} packed (${pct}%)`;
+    $('packProgressFill').style.width = `${pct}%`;
+
+    const groups = [
+      { key: '1 - critical', label: '🔴 Critical' },
+      { key: '2 - nice to have', label: '🟡 Nice to Have' },
+      { key: '3 - if room', label: '🟢 If Room' }
+    ];
+
+    let html = '';
+    groups.forEach(g => {
+      const gItems = items.filter(it => (it.Importance || '').toLowerCase().startsWith(g.key[0]));
+      if (!gItems.length) return;
+      html += `<div class="pack-group-title">${g.label} (${gItems.length})</div>`;
+      gItems.forEach(it => {
+        const isChecked = !!ticked[it.ID];
+        html += `
+          <label class="pack-item ${isChecked ? 'checked' : ''}">
+            <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="window._togglePack('${esc(tickKey)}','${esc(it.ID)}',this.checked)" />
+            <div style="flex:1;">
+              <div class="pack-name">${esc(it.Item)} ${String(it['With Andie']).toLowerCase() === 'yes' ? '<span class="badge badge-both">Andie</span>' : ''}</div>
+              <div class="pack-sub">${esc(it.Category)}${it['Gear Note'] ? ' · ' + esc(it['Gear Note']) : ''}</div>
+            </div>
+          </label>
+        `;
+      });
+    });
+
+    $('packListContainer').innerHTML = html || '<div class="panel" style="color:var(--muted);">No packing items found for this trip type.</div>';
+  }
+
+  // --- DONE / SCRAPBOOK ---
+  function renderDone() {
+    const done = state.trips.filter(t => t.Status === 'Done');
+    const upcoming = state.trips.filter(t => t.Status === 'Upcoming');
+    const both = state.trips.filter(t => t.Source === 'Both!');
+    const albums = done.filter(t => (t['Photo Album URL'] || '').trim().length > 0);
+    $('doneStats').innerHTML = `
+      <div class="stat-card"><div class="stat-num">${done.length}</div><div class="stat-lbl">Completed</div></div>
+      <div class="stat-card"><div class="stat-num">${upcoming.length}</div><div class="stat-lbl">Upcoming</div></div>
+      <div class="stat-card"><div class="stat-num">${both.length}</div><div class="stat-lbl">★ Both! Matches</div></div>
+      <div class="stat-card"><div class="stat-num">${albums.length}</div><div class="stat-lbl">📸 Photo Albums</div></div>
+    `;
+    $('doneCards').innerHTML = done.length
+      ? done.map(t => renderTripCard(t, true)).join('')
+      : '<div class="panel" style="grid-column:1/-1;color:var(--muted);">No completed trips yet.</div>';
+  }
+
+  function renderAll() {
+    renderExplore();
+    updateSpinCount();
+    renderPack();
+    renderDone();
+  }
+
+  // --- MODALS & ACTIONS ---
+  function openTripModal(trip, prefill) {
+    const isEdit = !!(trip && trip.ID);
+    const data = trip || prefill || {};
+    $('tripModalTitle').textContent = isEdit ? 'Edit Adventure' : 'Add Adventure';
+    $('aiImportBox').classList.toggle('hidden', isEdit);
+    $('aiPasteInput').value = '';
+    $('fTripId').value = data.ID || '';
+    $('fName').value = data.Name || '';
+    $('fTripStatus').value = data.Status || 'Upcoming';
+    $('fSource').value = data.Source || 'Petra';
+    $('fPriority').value = data.Priority || 'Medium';
+    $('fActivities').value = data.Activities || '';
+    $('fRegion').value = data.Region || 'ACT / NSW';
+    $('fLocation').value = data.Location || '';
+    $('fDurationText').value = data.Duration || '';
+    $('fDurationBucket').value = data['Duration Bucket'] || 'Day / Overnight';
+    $('fSeasonText').value = data['Best Season'] || '';
+    $('fAndieAge').value = data['Andie Min Age'] || '';
+    $('fCost').value = data.Cost || '';
+    $('fDates').value = data.Dates || '';
+    $('fLat').value = data.Lat || '';
+    $('fLng').value = data.Lng || '';
+    $('fLinks').value = data.Links || '';
+    $('fPhotoAlbum').value = data['Photo Album URL'] || '';
+    $('fNotes').value = data.Notes || '';
+    $('tripModalBackdrop').classList.remove('hidden');
+  }
+
+  function parseAiPaste() {
+    const raw = $('aiPasteInput').value.trim();
+    if (!raw) return toast('Paste JSON, a #add= link, or notes first.');
+    let obj = null;
+    try {
+      if (raw.includes('#add=')) {
+        const part = raw.split('#add=')[1].trim().split(/\s/)[0];
+        const decoded = decodeURIComponent(part);
+        obj = JSON.parse(decoded);
+      } else {
+        const jsonMatch = raw.match(/\{[\s\S]*\}/);
+        if (jsonMatch) obj = JSON.parse(jsonMatch[0]);
+      }
+    } catch (_) {}
+
+    if (!obj) {
+      const urlMatch = raw.match(/https?:\/\/\S+/);
+      const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
+      obj = {
+        Name: lines[0] ? lines[0].slice(0, 80) : '',
+        Links: urlMatch ? urlMatch[0] : '',
+        Notes: raw
+      };
+    }
+    const mapField = (id, keys) => {
+      for (const k of keys) {
+        if (obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== '') {
+          $(id).value = String(obj[k]).trim();
+          return;
+        }
+      }
+    };
+    mapField('fName', ['Name', 'name', 'title']);
+    mapField('fTripStatus', ['Status', 'status']);
+    mapField('fSource', ['Source', 'source']);
+    mapField('fPriority', ['Priority', 'priority']);
+    mapField('fActivities', ['Activities', 'activities', 'tags']);
+    mapField('fRegion', ['Region', 'region']);
+    mapField('fLocation', ['Location', 'location']);
+    mapField('fDurationText', ['Duration', 'duration']);
+    mapField('fDurationBucket', ['Duration Bucket', 'durationBucket', 'bucket']);
+    mapField('fSeasonText', ['Best Season', 'season']);
+    mapField('fAndieAge', ['Andie Min Age', 'andieMinAge', 'minAge']);
+    mapField('fCost', ['Cost', 'cost']);
+    mapField('fDates', ['Dates', 'dates']);
+    mapField('fLat', ['Lat', 'lat', 'latitude']);
+    mapField('fLng', ['Lng', 'lng', 'longitude']);
+    mapField('fLinks', ['Links', 'links', 'url']);
+    mapField('fPhotoAlbum', ['Photo Album URL', 'photoAlbumUrl', 'album']);
+    mapField('fNotes', ['Notes', 'notes', 'description']);
+    toast('Form filled! Check fields & tap Save.');
+  }
+
+  function switchTab(name) {
+    ['Explore', 'Spin', 'Pack', 'Done'].forEach(t => {
+      $('tab' + t).classList.toggle('hidden', t !== name);
+    });
+    document.querySelectorAll('.nav-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.tab === name);
+    });
+    if (name === 'Explore' && map) setTimeout(() => map.invalidateSize(), 60);
+  }
+
+  // Global hooks for inline card handlers
+  window._openTrip = id => {
+    const t = state.trips.find(x => x.ID === id);
+    if (t) openTripModal(t);
+  };
+
+  window._markBoth = async id => {
+    const t = state.trips.find(x => x.ID === id);
+    if (!t) return;
+    t.Source = 'Both!';
+    renderAll();
+    try {
+      await apiPost({ action: 'updateTrip', id, updates: { Source: 'Both!' } });
+      saveJson(STORAGE_CACHE, { trips: state.trips, packing: state.packing, ts: Date.now() });
+      toast(`★ Upgraded "${t.Name}" to Both!`);
+    } catch (err) {
+      toast('Error saving: ' + err.message);
+    }
+  };
+
+  window._focusMap = id => {
+    const t = state.trips.find(x => x.ID === id);
+    if (!t) return;
+    switchTab('Explore');
+    if (!state.mapVisible) {
+      state.mapVisible = true;
+      $('mapWrap').classList.remove('hidden');
+      $('btnToggleMap').textContent = 'Hide Map';
+    }
+    const lat = parseFloat(t.Lat), lng = parseFloat(t.Lng);
+    if (!isNaN(lat) && !isNaN(lng) && map) {
+      setTimeout(() => {
+        map.invalidateSize();
+        map.setView([lat, lng], 9, { animate: true });
+        $('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 100);
+    }
+  };
+
+  window._jumpToPack = ptype => {
+    state.packType = ptype;
+    document.querySelectorAll('#packTypePills .pill').forEach(b => {
+      b.classList.toggle('active', b.dataset.ptype === ptype);
+    });
+    switchTab('Pack');
+    renderPack();
+  };
+
+  window._togglePack = (tickKey, itemId, checked) => {
+    if (!state.packTicks[tickKey]) state.packTicks[tickKey] = {};
+    state.packTicks[tickKey][itemId] = checked;
+    saveJson(STORAGE_PACK_TICKS, state.packTicks);
+    renderPack();
+  };
+
+  // --- EVENT LISTENERS ---
+  $('btnUnlock').addEventListener('click', () => {
+    const url = $('setupUrl').value.trim();
+    const key = $('setupKey').value.trim();
+    if (!url || !key) {
+      $('lockError').textContent = 'Please enter both the Apps Script URL and passphrase.';
+      return;
+    }
+    state.cfg = { url, key };
+    saveJson(STORAGE_CFG, state.cfg);
+    $('lockError').textContent = '';
+    syncData(false);
+  });
+
+  $('btnRefresh').addEventListener('click', () => syncData(false));
+  $('btnAddTop').addEventListener('click', () => openTripModal(null));
+  $('btnLogDone').addEventListener('click', () => openTripModal(null, { Status: 'Done', Source: 'Both!' }));
+
+  $('btnSettings').addEventListener('click', () => {
+    $('cfgUrl').value = state.cfg.url || '';
+    $('cfgKey').value = state.cfg.key || '';
+    $('settingsModalBackdrop').classList.remove('hidden');
+  });
+
+  $('btnSaveSettings').addEventListener('click', () => {
+    state.cfg = { url: $('cfgUrl').value.trim(), key: $('cfgKey').value.trim() };
+    saveJson(STORAGE_CFG, state.cfg);
+    $('settingsModalBackdrop').classList.add('hidden');
+    syncData(false);
+  });
+
+  $('btnCopyPetraSetup').addEventListener('click', async () => {
+    if (!state.cfg.url || !state.cfg.key) return toast('Save URL and passphrase first.');
+    const payload = btoa(JSON.stringify({ url: state.cfg.url, key: state.cfg.key }));
+    const link = `${appBaseUrl()}#setup=${encodeURIComponent(payload)}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      toast('1-Tap Setup Link copied! Send privately to Petra.');
+    } catch (_) {
+      prompt('Copy this 1-Tap Setup Link for Petra:', link);
+    }
+  });
+
+  const copyPromptHandler = async () => {
+    const txt = buildAiPrompt();
+    try {
+      await navigator.clipboard.writeText(txt);
+      toast('AI prompt copied! Paste into Perplexity / Claude / ChatGPT.');
+    } catch (_) {
+      prompt('Copy this AI prompt:', txt);
+    }
+  };
+  $('btnCopyAiPrompt').addEventListener('click', copyPromptHandler);
+  $('btnCopyAiPromptSettings').addEventListener('click', copyPromptHandler);
+  $('btnParseAi').addEventListener('click', parseAiPaste);
+
+  $('btnLockApp').addEventListener('click', () => {
+    localStorage.removeItem(STORAGE_CFG);
+    localStorage.removeItem(STORAGE_CACHE);
+    state.cfg = { url: '', key: '' };
+    state.trips = [];
+    state.packing = [];
+    $('settingsModalBackdrop').classList.add('hidden');
+    showLockScreen('');
+    toast('Locked and cleared credentials.');
+  });
+
+  document.querySelectorAll('[data-close]').forEach(btn => {
+    btn.addEventListener('click', () => $(btn.dataset.close).classList.add('hidden'));
+  });
+
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  document.querySelectorAll('#sourcePills .pill[data-source]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.sourceFilter = btn.dataset.source;
+      document.querySelectorAll('#sourcePills .pill[data-source]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderExplore();
+    });
+  });
+
+  $('btnToggleMap').addEventListener('click', () => {
+    state.mapVisible = !state.mapVisible;
+    $('mapWrap').classList.toggle('hidden', !state.mapVisible);
+    $('btnToggleMap').textContent = state.mapVisible ? 'Hide Map' : 'Show Map';
+    if (state.mapVisible && map) setTimeout(() => { map.invalidateSize(); renderExplore(); }, 60);
+  });
+
+  ['ageSlider', 'fStatus', 'fActivity', 'fDuration', 'fSeason', 'fSearch'].forEach(id => {
+    $(id).addEventListener('input', renderExplore);
+    $(id).addEventListener('change', renderExplore);
+  });
+
+  ['sDuration', 'sSeason', 'sAndie', 'sSource'].forEach(id => {
+    $(id).addEventListener('change', updateSpinCount);
+  });
+  $('btnSpin').addEventListener('click', runSpin);
+
+  document.querySelectorAll('#packTypePills .pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.packType = btn.dataset.ptype;
+      document.querySelectorAll('#packTypePills .pill').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderPack();
+    });
+  });
+  $('packWithAndie').addEventListener('change', renderPack);
+  $('btnResetPack').addEventListener('click', () => {
+    const tickKey = `${state.packType}_${$('packWithAndie').checked ? 'andie' : 'solo'}`;
+    state.packTicks[tickKey] = {};
+    saveJson(STORAGE_PACK_TICKS, state.packTicks);
+    renderPack();
+    toast('Checklist reset.');
+  });
+
+  $('btnAddPackItem').addEventListener('click', async () => {
+    const name = $('newPackItem').value.trim();
+    if (!name) return toast('Enter an item name.');
+    const item = {
+      Item: name,
+      Category: $('newPackCat').value,
+      Importance: $('newPackImp').value,
+      'Trip Types': state.packType === 'family' ? 'bikepacking, bushwalking, family' : state.packType,
+      'Gear Note': $('newPackNote').value.trim(),
+      'With Andie': $('newPackCat').value === 'andie' ? 'Yes' : 'No'
+    };
+    try {
+      const res = await apiPost({ action: 'addPackingItem', item });
+      item.ID = res.id;
+      state.packing.push(item);
+      saveJson(STORAGE_CACHE, { trips: state.trips, packing: state.packing, ts: Date.now() });
+      $('newPackItem').value = '';
+      $('newPackNote').value = '';
+      renderPack();
+      toast('Added to Packing List!');
+    } catch (err) {
+      toast('Failed to add item: ' + err.message);
+    }
+  });
+
+  $('tripForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const id = $('fTripId').value.trim();
+    const payload = {
+      Name: $('fName').value.trim(),
+      Status: $('fTripStatus').value,
+      Source: $('fSource').value,
+      Priority: $('fPriority').value,
+      Activities: $('fActivities').value.trim(),
+      Region: $('fRegion').value,
+      Location: $('fLocation').value.trim(),
+      Duration: $('fDurationText').value.trim(),
+      'Duration Bucket': $('fDurationBucket').value,
+      'Best Season': $('fSeasonText').value.trim(),
+      'Andie Min Age': $('fAndieAge').value.trim(),
+      Cost: $('fCost').value.trim(),
+      Dates: $('fDates').value.trim(),
+      Lat: $('fLat').value.trim(),
+      Lng: $('fLng').value.trim(),
+      Links: $('fLinks').value.trim(),
+      'Photo Album URL': $('fPhotoAlbum').value.trim(),
+      Notes: $('fNotes').value.trim()
+    };
+    $('btnSaveTrip').disabled = true;
+    try {
+      if (id) {
+        await apiPost({ action: 'updateTrip', id, updates: payload });
+        const idx = state.trips.findIndex(x => x.ID === id);
+        if (idx !== -1) state.trips[idx] = { ...state.trips[idx], ...payload };
+        toast('Trip updated!');
+      } else {
+        const res = await apiPost({ action: 'addTrip', trip: payload });
+        state.trips.unshift({ ID: res.id, ...payload });
+        toast('Trip saved to Google Sheet!');
+      }
+      saveJson(STORAGE_CACHE, { trips: state.trips, packing: state.packing, ts: Date.now() });
+      $('tripModalBackdrop').classList.add('hidden');
+      renderAll();
+    } catch (err) {
+      toast('Save error: ' + err.message);
+    } finally {
+      $('btnSaveTrip').disabled = false;
+    }
+  });
+
+  // --- BOOT ---
+  handleIncomingHash();
+  const cached = loadJson(STORAGE_CACHE, null);
+  if (state.cfg.url && state.cfg.key) {
+    if (cached && Array.isArray(cached.trips) && cached.trips.length) {
+      state.trips = cached.trips;
+      state.packing = cached.packing || [];
+      showAppShell();
+      syncData(true);
+    } else {
+      syncData(false);
+    }
+  } else {
+    showLockScreen('');
+  }
+})();
+</script>
+</body>
+</html>
