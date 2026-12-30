@@ -4,13 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#1B4332" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="robots" content="noindex, nofollow" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Adventurebase</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icon.svg" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
   <style>
     :root {
       --forest: #1B4332;
@@ -901,9 +903,12 @@
         <label>Notes</label>
         <textarea id="fNotes" placeholder="Route highlights, campsites, pub stops, tips..."></textarea>
       </div>
-      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
-        <button type="button" class="btn btn-outline" data-close="tripModalBackdrop">Cancel</button>
-        <button type="submit" class="btn btn-primary" id="btnSaveTrip">Save to Google Sheet</button>
+      <div style="display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-top:14px;">
+        <button type="button" class="btn btn-soft btn-sm hidden" id="btnQuickDone">✓ Mark Done Today</button>
+        <div style="display:flex;gap:8px;margin-left:auto;">
+          <button type="button" class="btn btn-outline" data-close="tripModalBackdrop">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="btnSaveTrip">Save to Google Sheet</button>
+        </div>
       </div>
     </form>
   </div>
@@ -941,12 +946,13 @@
 
 <div id="toast" class="toast hidden"></div>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
 (() => {
   const STORAGE_CFG = 'adventurebase_cfg_v1';
   const STORAGE_CACHE = 'adventurebase_cache_v1';
   const STORAGE_PACK_TICKS = 'adventurebase_pack_ticks_v1';
+  const STORAGE_PACK_ANDIE = 'adventurebase_pack_andie_v1';
 
   const AGE_STEPS = [
     { val: 0, label: 'Baby (0 yrs)' },
@@ -971,11 +977,14 @@
     packTicks: loadJson(STORAGE_PACK_TICKS, {}),
     mapVisible: true,
     wheelDeg: 0,
+    spinning: false,
+    lastSpinId: '',
     pendingAddPayload: null
   };
 
   let map = null;
   let markersLayer = null;
+  let markersById = {};
 
   const $ = id => document.getElementById(id);
 
@@ -1002,6 +1011,39 @@
     return String(str || '').replace(/[&<>"']/g, c => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[c]));
+  }
+
+  function safeHref(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    try {
+      const u = new URL(s);
+      if (u.protocol === 'https:' || u.protocol === 'http:') return u.href;
+    } catch (_) {}
+    return '';
+  }
+
+  function isValidAppsScriptUrl(raw) {
+    const s = String(raw || '').trim();
+    try {
+      const u = new URL(s);
+      return u.protocol === 'https:' && u.hostname === 'script.google.com' && u.pathname.startsWith('/macros/s/');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function encodeB64Utf8(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    bytes.forEach(b => { bin += String.fromCharCode(b); });
+    return btoa(bin);
+  }
+
+  function decodeB64Utf8(b64) {
+    const bin = atob(b64);
+    const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
   }
 
   function parseMinAge(raw) {
@@ -1033,12 +1075,14 @@
     if (h.startsWith('#setup=')) {
       try {
         const b64 = decodeURIComponent(h.slice(7));
-        const obj = JSON.parse(atob(b64));
-        if (obj.url && obj.key) {
+        const obj = JSON.parse(decodeB64Utf8(b64));
+        if (obj.url && obj.key && isValidAppsScriptUrl(obj.url)) {
           state.cfg = { url: obj.url.trim(), key: obj.key.trim() };
           saveJson(STORAGE_CFG, state.cfg);
           history.replaceState(null, '', window.location.pathname + window.location.search);
           toast('Setup applied! Loading adventures...');
+        } else {
+          toast('Ignored invalid setup link (must be a Google Apps Script HTTPS URL).');
         }
       } catch (e) {
         console.warn('Invalid setup hash', e);
@@ -1066,12 +1110,25 @@
   }
 
   async function apiGetAll() {
-    const sep = state.cfg.url.includes('?') ? '&' : '?';
-    const url = `${state.cfg.url}${sep}key=${encodeURIComponent(state.cfg.key)}&_t=${Date.now()}`;
-    const res = await fetch(url, { method: 'GET', cache: 'no-store' });
-    const data = await res.json();
-    if (!data.ok) throw new Error(data.error || 'Failed to load data');
-    return data;
+    // Prefer HTTPS POST so the passphrase never appears in URL query strings.
+    // Falls back to GET automatically if the user hasn't redeployed Code.gs v2 yet.
+    const postRes = await fetch(state.cfg.url, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'getAll', key: state.cfg.key })
+    });
+    const postData = await postRes.json();
+    if (postData.ok) return postData;
+    if (String(postData.error || '').includes('Unknown action: getAll')) {
+      const sep = state.cfg.url.includes('?') ? '&' : '?';
+      const url = `${state.cfg.url}${sep}key=${encodeURIComponent(state.cfg.key)}&_t=${Date.now()}`;
+      const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Failed to load data');
+      return data;
+    }
+    throw new Error(postData.error || 'Failed to load data');
   }
 
   async function apiPost(payload) {
@@ -1159,6 +1216,7 @@
   function renderMap(filteredTrips) {
     if (!map || !markersLayer) return;
     markersLayer.clearLayers();
+    markersById = {};
     const coords = [];
     filteredTrips.forEach(t => {
       const lat = parseFloat(t.Lat);
@@ -1189,6 +1247,7 @@
       `;
       m.bindPopup(popupHtml);
       markersLayer.addLayer(m);
+      markersById[t.ID] = m;
     });
     if (coords.length > 0 && coords.length <= 25) {
       try { map.fitBounds(coords, { padding: [28, 28], maxZoom: 9 }); } catch (_) {}
@@ -1229,7 +1288,8 @@
   function renderTripCard(t, isDoneView) {
     const sourceClass = t.Source === 'Both!' ? 'badge-both' : (t.Source === 'Isaac' ? 'badge-isaac' : 'badge-petra');
     const sourceTxt = t.Source === 'Both!' ? '★ Both!' : t.Source;
-    const firstLink = (t.Links || '').split('|')[0].trim();
+    const firstLink = safeHref((t.Links || '').split('|')[0]);
+    const albumHref = safeHref(t['Photo Album URL']);
     const hasCoords = !isNaN(parseFloat(t.Lat)) && !isNaN(parseFloat(t.Lng));
     const canMeToo = t.Status !== 'Done' && t.Source !== 'Both!';
     return `
@@ -1255,8 +1315,8 @@
         <div class="trip-actions">
           <button class="btn btn-outline btn-sm" onclick="window._openTrip('${esc(t.ID)}')">Edit / Details</button>
           ${canMeToo ? `<button class="btn btn-gold btn-sm" onclick="window._markBoth('${esc(t.ID)}')">★ Me too!</button>` : ''}
-          ${t['Photo Album URL'] ? `<a class="btn btn-terra btn-sm" style="text-decoration:none;" target="_blank" rel="noopener" href="${esc(t['Photo Album URL'])}">📸 Apple Photos</a>` : (isDoneView ? `<button class="btn btn-soft btn-sm" onclick="window._openTrip('${esc(t.ID)}')">+ Add Album</button>` : '')}
-          ${firstLink && firstLink.startsWith('http') ? `<a class="btn btn-outline btn-sm" style="text-decoration:none;" target="_blank" rel="noopener" href="${esc(firstLink)}">🔗 Guide</a>` : ''}
+          ${albumHref ? `<a class="btn btn-terra btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(albumHref)}">📸 Apple Photos</a>` : (isDoneView ? `<button class="btn btn-soft btn-sm" onclick="window._openTrip('${esc(t.ID)}')">+ Add Album</button>` : '')}
+          ${firstLink ? `<a class="btn btn-outline btn-sm" style="text-decoration:none;" target="_blank" rel="noopener noreferrer" href="${esc(firstLink)}">🔗 Guide</a>` : ''}
           ${hasCoords && !isDoneView ? `<button class="btn btn-outline btn-sm" onclick="window._focusMap('${esc(t.ID)}')">Map</button>` : ''}
         </div>
       </article>
@@ -1299,12 +1359,17 @@
   }
 
   function runSpin() {
+    if (state.spinning) return;
     const pool = getSpinPool();
     if (!pool.length) {
       toast('No matching trips in the hat! Widen a filter.');
       return;
     }
-    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    const candidates = pool.length > 1 ? pool.filter(t => t.ID !== state.lastSpinId) : pool;
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+    state.lastSpinId = chosen.ID;
+    state.spinning = true;
+    $('btnSpin').disabled = true;
     state.wheelDeg += 1080 + Math.floor(Math.random() * 720);
     $('wheelRing').style.transform = `rotate(${state.wheelDeg}deg)`;
     $('spinResult').classList.add('hidden');
@@ -1316,6 +1381,8 @@
 
     setTimeout(() => {
       clearInterval(iv);
+      state.spinning = false;
+      $('btnSpin').disabled = false;
       const act = (chosen.Activities || '').toLowerCase();
       $('wheelEmoji').textContent = act.includes('ski') ? '🎿' : act.includes('bike') ? '🚲' : act.includes('bushwalk') ? '🥾' : '⛺';
       const ptype = act.includes('ski') ? 'ski touring' : act.includes('bike') ? 'bikepacking' : act.includes('bushwalk') ? 'bushwalking' : 'family';
@@ -1387,10 +1454,13 @@
 
   // --- DONE / SCRAPBOOK ---
   function renderDone() {
-    const done = state.trips.filter(t => t.Status === 'Done');
+    const done = state.trips
+      .filter(t => t.Status === 'Done')
+      .slice()
+      .sort((a, b) => String(b.Dates || '').localeCompare(String(a.Dates || '')));
     const upcoming = state.trips.filter(t => t.Status === 'Upcoming');
     const both = state.trips.filter(t => t.Source === 'Both!');
-    const albums = done.filter(t => (t['Photo Album URL'] || '').trim().length > 0);
+    const albums = done.filter(t => !!safeHref(t['Photo Album URL']));
     $('doneStats').innerHTML = `
       <div class="stat-card"><div class="stat-num">${done.length}</div><div class="stat-lbl">Completed</div></div>
       <div class="stat-card"><div class="stat-num">${upcoming.length}</div><div class="stat-lbl">Upcoming</div></div>
@@ -1415,6 +1485,7 @@
     const data = trip || prefill || {};
     $('tripModalTitle').textContent = isEdit ? 'Edit Adventure' : 'Add Adventure';
     $('aiImportBox').classList.toggle('hidden', isEdit);
+    $('btnQuickDone').classList.toggle('hidden', !isEdit || data.Status === 'Done');
     $('aiPasteInput').value = '';
     $('fTripId').value = data.ID || '';
     $('fName').value = data.Name || '';
@@ -1510,6 +1581,7 @@
   window._markBoth = async id => {
     const t = state.trips.find(x => x.ID === id);
     if (!t) return;
+    const prev = t.Source;
     t.Source = 'Both!';
     renderAll();
     try {
@@ -1517,6 +1589,8 @@
       saveJson(STORAGE_CACHE, { trips: state.trips, packing: state.packing, ts: Date.now() });
       toast(`★ Upgraded "${t.Name}" to Both!`);
     } catch (err) {
+      t.Source = prev;
+      renderAll();
       toast('Error saving: ' + err.message);
     }
   };
@@ -1535,6 +1609,7 @@
       setTimeout(() => {
         map.invalidateSize();
         map.setView([lat, lng], 9, { animate: true });
+        if (markersById[id]) markersById[id].openPopup();
         $('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
       }, 100);
     }
@@ -1564,10 +1639,27 @@
       $('lockError').textContent = 'Please enter both the Apps Script URL and passphrase.';
       return;
     }
+    if (!isValidAppsScriptUrl(url)) {
+      $('lockError').textContent = 'URL must be a Google Apps Script web app URL (https://script.google.com/macros/s/...).';
+      return;
+    }
     state.cfg = { url, key };
     saveJson(STORAGE_CFG, state.cfg);
     $('lockError').textContent = '';
     syncData(false);
+  });
+
+  $('btnQuickDone').addEventListener('click', () => {
+    $('fTripStatus').value = 'Done';
+    if (!$('fDates').value.trim()) {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      $('fDates').value = `${y}-${m}-${d}`;
+    }
+    $('fPhotoAlbum').focus();
+    toast('Marked Done with today\'s date! Add Apple Photos URL if ready, then Save.');
   });
 
   $('btnRefresh').addEventListener('click', () => syncData(false));
@@ -1581,7 +1673,12 @@
   });
 
   $('btnSaveSettings').addEventListener('click', () => {
-    state.cfg = { url: $('cfgUrl').value.trim(), key: $('cfgKey').value.trim() };
+    const url = $('cfgUrl').value.trim();
+    const key = $('cfgKey').value.trim();
+    if (!isValidAppsScriptUrl(url)) {
+      return toast('URL must start with https://script.google.com/macros/s/');
+    }
+    state.cfg = { url, key };
     saveJson(STORAGE_CFG, state.cfg);
     $('settingsModalBackdrop').classList.add('hidden');
     syncData(false);
@@ -1589,7 +1686,7 @@
 
   $('btnCopyPetraSetup').addEventListener('click', async () => {
     if (!state.cfg.url || !state.cfg.key) return toast('Save URL and passphrase first.');
-    const payload = btoa(JSON.stringify({ url: state.cfg.url, key: state.cfg.key }));
+    const payload = encodeB64Utf8(JSON.stringify({ url: state.cfg.url, key: state.cfg.key }));
     const link = `${appBaseUrl()}#setup=${encodeURIComponent(payload)}`;
     try {
       await navigator.clipboard.writeText(link);
@@ -1625,6 +1722,16 @@
 
   document.querySelectorAll('[data-close]').forEach(btn => {
     btn.addEventListener('click', () => $(btn.dataset.close).classList.add('hidden'));
+  });
+  document.querySelectorAll('.modal-backdrop').forEach(bd => {
+    bd.addEventListener('click', e => {
+      if (e.target === bd) bd.classList.add('hidden');
+    });
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.modal-backdrop').forEach(bd => bd.classList.add('hidden'));
+    }
   });
 
   document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -1665,7 +1772,11 @@
       renderPack();
     });
   });
-  $('packWithAndie').addEventListener('change', renderPack);
+  $('packWithAndie').checked = loadJson(STORAGE_PACK_ANDIE, true);
+  $('packWithAndie').addEventListener('change', () => {
+    saveJson(STORAGE_PACK_ANDIE, $('packWithAndie').checked);
+    renderPack();
+  });
   $('btnResetPack').addEventListener('click', () => {
     const tickKey = `${state.packType}_${$('packWithAndie').checked ? 'andie' : 'solo'}`;
     state.packTicks[tickKey] = {};
