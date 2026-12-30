@@ -234,6 +234,9 @@
       background: #fff;
       font-size: 0.86rem;
     }
+    .filter-grid input[type="search"] {
+      grid-column: 1 / -1;
+    }
 
     /* Map */
     #map {
@@ -1134,10 +1137,15 @@
       return;
     }
     map = L.map('map', { scrollWheelZoom: false }).setView([-35.5, 148.9], 6);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      maxZoom: 18
+    const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19
     }).addTo(map);
+    const topo = L.tileLayer('https://tile.opentopomap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap, SRTM | &copy; OpenTopoMap',
+      maxZoom: 17
+    });
+    L.control.layers({ 'Map': osm, 'Topo': topo }, null, { position: 'topright' }).addTo(map);
     markersLayer = L.layerGroup().addTo(map);
   }
 
